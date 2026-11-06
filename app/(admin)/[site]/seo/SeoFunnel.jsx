@@ -244,7 +244,7 @@ function StepDialog({ step, milestones, onClose }) {
   );
 }
 
-export function SeoFunnel({ funnels, ctaNames, lockText = null, milestones = [] }) {
+export function SeoFunnel({ funnels, lockText = null, milestones = [] }) {
   const [active, setActive] = useState("google");
   const [openKey, setOpenKey] = useState(null);
   const { steps, entryRate, clickRate } = funnels[active];
@@ -275,12 +275,6 @@ export function SeoFunnel({ funnels, ctaNames, lockText = null, milestones = [] 
         <Rate value={clickRate} text="nyomott gombot" />
         <FunnelStep {...stepProps(2)} shape={SHAPES[2]} />
       </div>
-      <p className="text-xs text-zinc-500">
-        {active === "google"
-          ? "A Google-ből jött látogatók a találati listából, a hirdetésekből és a Cégprofilból együtt számolnak."
-          : "A látogatók és a gombnyomások minden forrásból számolnak, a megjelenés csak a Google keresőből."}
-        {ctaNames.length > 0 && ` Gombnyomás: ${ctaNames.join(", ")}.`}
-      </p>
       {dialog}
     </div>
   );

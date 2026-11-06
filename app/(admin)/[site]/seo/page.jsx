@@ -290,7 +290,6 @@ function Goal({ impressions, series }) {
 
 async function Overview({ site, report, gsc, serp, traffic }) {
   const period = reportPeriod(report.period_start.slice(0, 7));
-  const ctaNames = (site.cta_buttons ?? []).filter((name) => typeof name === "string");
   const { current = null, previous = null, history = null } = traffic ?? {};
   const funnels = buildFunnels({ gsc, current, previous, history, period });
   const sources = groupSources(current?.sources);
@@ -325,7 +324,7 @@ async function Overview({ site, report, gsc, serp, traffic }) {
           {!locked && !funnels.hasTraffic && (
             <p className="text-sm text-zinc-500">A látogatók és a gombnyomások most nem érhetők el.</p>
           )}
-          <SeoFunnel funnels={funnels} ctaNames={ctaNames} lockText={locked ? FUNNEL_LOCK_TEXT : null} milestones={milestones} />
+          <SeoFunnel funnels={funnels} lockText={locked ? FUNNEL_LOCK_TEXT : null} milestones={milestones} />
           {SHOW_DETAILS && growth && <p className="text-sm font-medium">{growth}</p>}
         </div>
       ) : (
