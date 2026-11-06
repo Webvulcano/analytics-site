@@ -3,8 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { belowImpressionTarget, FUNNEL_LOCK_TEXT, growthNote, mapsBand, opportunityCards, rankBand, stepAdvice } from "@/lib/seo/copy";
 import { buildFunnels, groupSources } from "@/lib/seo/funnel";
 import { historyStart, reportPeriod } from "@/lib/seo/period";
+import { compareMilestone } from "@/lib/seo/stats";
 import { getSeoHistory, getSeoTraffic } from "@/lib/seo/traffic";
-import { publishSeoReport } from "./actions";
+import { addSeoMilestone, deleteSeoMilestone, publishSeoReport } from "./actions";
 import { SeoFunnel } from "./SeoFunnel";
 
 export const metadata = { title: "SEO" };
@@ -173,6 +174,80 @@ function Keywords({ keywords }) {
   );
 }
 
+const statValue = (value) => (value === null ? "–" : nf.format(value));
+const monthsText = (count) => (count ? `${count} hónap átlaga` : "nincs adat");
+
+function Milestone({ slug, milestone, stats, locked, canEdit }) {
+  const { beforeMonths, afterMonths, metrics } = compareMilestone(stats, milestone.date);
+  const remove = deleteSeoMilestone.bind(null, slug, milestone.id);
+  return (
+    <li className={`${CARD} space-y-3`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="break-words font-medium">{milestone.title}</p>
+          <p className="text-sm text-zinc-500">{dateFmt.format(new Date(`${milestone.date}T12:00:00Z`))}</p>
+        </div>
+        {canEdit && (
+          <form action={remove}>
+            <button type="submit" className="cursor-pointer text-sm text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100">Törlés</button>
+          </form>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500 dark:border-zinc-800">
+              <th scope="col" className="py-2 pr-3 font-medium">Havonta</th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium">Előtte<span className="block font-normal">{monthsText(beforeMonths)}</span></th>
+              <th scope="col" className="py-2 text-right font-medium">Utána<span className="block font-normal">{afterMonths ? monthsText(afterMonths) : "még nincs lezárt hónap"}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {metrics.filter((metric) => !(locked && metric.traffic)).map((metric) => (
+              <tr key={metric.key} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
+                <td className="py-2 pr-3">{metric.label}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{statValue(metric.before)}</td>
+                <td className="py-2 text-right tabular-nums">{statValue(metric.after)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </li>
+  );
+}
+
+function Milestones({ slug, milestones, stats, locked, canEdit }) {
+  if (!milestones.length && !canEdit) return null;
+  const add = addSeoMilestone.bind(null, slug);
+  return (
+    <Section title="Előtte és utána" subtitle="Mennyit változott a statisztika egy-egy munka indulása óta. A szezon is mozgatja a számokat.">
+      {milestones.length > 0 && (
+        <ul className="space-y-3">
+          {milestones.map((milestone) => (
+            <Milestone key={milestone.id} slug={slug} milestone={milestone} stats={stats} locked={locked} canEdit={canEdit} />
+          ))}
+        </ul>
+      )}
+      {canEdit && (
+        <form action={add} className={`${CARD} flex flex-wrap items-end gap-3`}>
+          <label className="text-sm">
+            <span className="mb-1 block text-zinc-500">Dátum</span>
+            <input type="date" name="date" required className="rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900" />
+          </label>
+          <label className="min-w-48 flex-1 text-sm">
+            <span className="mb-1 block text-zinc-500">Mi indult?</span>
+            <input type="text" name="title" required maxLength={120} placeholder="Pl. első aloldal" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900" />
+          </label>
+          <button type="submit" className="cursor-pointer rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200">
+            Mérföldkő hozzáadása
+          </button>
+        </form>
+      )}
+    </Section>
+  );
+}
+
 function NextStep({ step }) {
   return (
     <Section title="Következő lépés" subtitle="Ha szeretnéd, hogy több megkeresés érkezzen">
@@ -211,6 +286,14 @@ async function Overview({ site, report, gsc, serp }) {
     impressions,
   });
   const growth = growthNote(gsc);
+  const supabase = await createClient();
+  const [statsResult, milestonesResult, adminResult] = await Promise.all([
+    supabase.from("seo_monthly_stats").select("month, impressions, search_clicks, visitors_google, cta_google, traffic_partial").eq("site_id", site.id),
+    supabase.from("seo_milestones").select("id, date, title").eq("site_id", site.id).order("date", { ascending: false }),
+    supabase.rpc("seo_is_superadmin"),
+  ]);
+  if (statsResult.error || milestonesResult.error) console.error("SEO mérföldkövek:", statsResult.error ?? milestonesResult.error);
+  const milestones = milestonesResult.data ?? [];
 
   return (
     <>
@@ -225,7 +308,7 @@ async function Overview({ site, report, gsc, serp }) {
           {!locked && !funnels.hasTraffic && (
             <p className="text-sm text-zinc-500">A látogatók és a gombnyomások most nem érhetők el.</p>
           )}
-          <SeoFunnel funnels={funnels} ctaNames={ctaNames} advice={advice} lockText={locked ? FUNNEL_LOCK_TEXT : null} />
+          <SeoFunnel funnels={funnels} ctaNames={ctaNames} advice={advice} lockText={locked ? FUNNEL_LOCK_TEXT : null} milestones={milestones} />
           {SHOW_DETAILS && growth && <p className="text-sm font-medium">{growth}</p>}
         </div>
       ) : (
@@ -235,6 +318,7 @@ async function Overview({ site, report, gsc, serp }) {
     {sources.length > 0 && <Sources sources={sources} />}
     <NextStep step={advice.next} />
     {serp?.keywords?.length > 0 && <Keywords keywords={serp.keywords} />}
+    <Milestones slug={site.slug} milestones={milestones} stats={statsResult.data ?? []} locked={locked} canEdit={adminResult.data === true} />
     </>
   );
 }

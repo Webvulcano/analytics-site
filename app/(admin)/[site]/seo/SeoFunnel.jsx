@@ -140,7 +140,8 @@ function Rate({ value, text }) {
   );
 }
 
-function MonthlyChart({ series }) {
+function MonthlyChart({ series, milestones }) {
+  const titlesIn = (month) => milestones.filter((m) => m.date.slice(0, 7) === month).map((m) => m.title);
   const [selected, setSelected] = useState(series.length - 1);
   const max = Math.max(1, ...series.map((point) => point.value ?? 0));
   const point = series[selected] ?? series[series.length - 1];
@@ -150,17 +151,19 @@ function MonthlyChart({ series }) {
         <span className="text-zinc-500">{monthLong.format(monthDate(point.month))}:</span>{" "}
         <span className="font-semibold tabular-nums">{point.value === null ? "nincs mérés" : count(point.value)}</span>
       </p>
+      {titlesIn(point.month).length > 0 && <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">Mérföldkő: {titlesIn(point.month).join(", ")}</p>}
       <div className="mt-3 flex h-40 items-end gap-1 border-b border-zinc-200 dark:border-zinc-700">
         {series.map((item, index) => (
           <button
             key={item.month}
             type="button"
-            aria-label={`${monthLong.format(monthDate(item.month))}: ${item.value === null ? "nincs mérés" : count(item.value)}`}
+            aria-label={`${monthLong.format(monthDate(item.month))}: ${item.value === null ? "nincs mérés" : count(item.value)}${titlesIn(item.month).length ? `. Mérföldkő: ${titlesIn(item.month).join(", ")}` : ""}`}
             onPointerEnter={() => setSelected(index)}
             onFocus={() => setSelected(index)}
             onClick={() => setSelected(index)}
-            className="flex h-full min-w-0 flex-1 cursor-pointer items-end rounded-t outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+            className="relative flex h-full min-w-0 flex-1 cursor-pointer items-end rounded-t outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
           >
+            {titlesIn(item.month).length > 0 && <span aria-hidden="true" className="absolute top-0 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-amber-500" />}
             <span
               className={`block w-full rounded-t ${
                 item.value === null
@@ -182,7 +185,7 @@ function MonthlyChart({ series }) {
   );
 }
 
-function StepDialog({ step, advice, onClose }) {
+function StepDialog({ step, advice, milestones, onClose }) {
   const dialogRef = useRef(null);
   useEffect(() => {
     if (step) dialogRef.current?.showModal();
@@ -210,7 +213,7 @@ function StepDialog({ step, advice, onClose }) {
               ✕
             </button>
           </div>
-          <MonthlyChart key={step.label} series={step.series} />
+          <MonthlyChart key={step.label} series={step.series} milestones={milestones} />
           {advice && (
             <div className="text-sm">
               <p className="font-medium">{advice.title}</p>
@@ -226,12 +229,12 @@ function StepDialog({ step, advice, onClose }) {
   );
 }
 
-export function SeoFunnel({ funnels, ctaNames, advice, lockText = null }) {
+export function SeoFunnel({ funnels, ctaNames, advice, lockText = null, milestones = [] }) {
   const [active, setActive] = useState("google");
   const [openKey, setOpenKey] = useState(null);
   const { steps, entryRate, clickRate } = funnels[active];
   const stepProps = (index) => ({ step: steps[index], shape: SHAPES[index], onOpen: () => setOpenKey(steps[index].key) });
-  const dialog = <StepDialog step={steps.find((step) => step.key === openKey)} advice={advice[openKey]} onClose={() => setOpenKey(null)} />;
+  const dialog = <StepDialog step={steps.find((step) => step.key === openKey)} advice={advice[openKey]} milestones={milestones} onClose={() => setOpenKey(null)} />;
   if (lockText) {
     return (
       <div className="flex flex-col items-center">
