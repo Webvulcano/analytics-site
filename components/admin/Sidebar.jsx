@@ -18,6 +18,7 @@ export default function Sidebar({ site, sites, user }) {
     ...(site.reviewsLabel ? [{ segment: "ertekelesek", label: site.reviewsLabel, icon: StarIcon }] : []),
     ...(site.packagesLabel ? [{ segment: "csomagok", label: site.packagesLabel, icon: FileIcon }] : []),
     ...NAV.slice(1),
+    ...(site.hasSeo ? [{ segment: "seo", label: "SEO", icon: SearchIcon }] : []),
   ];
   const pathname = usePathname();
   const router = useRouter();
@@ -147,6 +148,15 @@ function DocIcon() {
     <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
       <path d="M5 2.5h6.5L15 6v11.5H5z" strokeLinejoin="round" />
       <path d="M11.5 2.5V6H15M7.5 9.5h5M7.5 12.5h5M7.5 15h3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="h-4 w-4">
+      <circle cx="9" cy="9" r="5.5" />
+      <path d="M13.2 13.2L17 17" />
     </svg>
   );
 }

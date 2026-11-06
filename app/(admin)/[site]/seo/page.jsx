@@ -1,0 +1,261 @@
+import { requireSite } from "@/lib/dal";
+import { createClient } from "@/lib/supabase/server";
+import { growthNote, mapsBand, opportunityCards, rankBand } from "@/lib/seo/copy";
+import { buildFunnels } from "@/lib/seo/funnel";
+import { reportPeriod } from "@/lib/seo/period";
+import { getSeoTraffic } from "@/lib/seo/traffic";
+import { publishSeoReport } from "./actions";
+import { SeoFunnel } from "./SeoFunnel";
+
+export const metadata = { title: "SEO" };
+
+const CARD = "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
+// Ennél kevesebb nem márkás keresésből nem érdemes listát mutatni: a Google kis forgalomnál a legtöbbet elrejti.
+const MIN_QUERIES_TO_SHOW = 5;
+
+const nf = new Intl.NumberFormat("hu-HU");
+const monthFmt = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", timeZone: "UTC" });
+const dateFmt = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", day: "numeric", timeZone: "Europe/Budapest" });
+
+export default async function SeoPage({ params }) {
+  const { site: slug } = await params;
+  const { site } = await requireSite(slug);
+  const supabase = await createClient();
+  const { data: report, error } = await supabase
+    .from("seo_reports")
+    .select("id, period_start, status, error, data, findings, published_at")
+    .eq("site_id", site.id)
+    .order("period_start", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error("SEO riport:", error);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
+      <div>
+        <h1 className="text-2xl font-semibold">SEO</h1>
+        <p className="mt-1 text-sm text-zinc-500">
+          {report ? `Havi riport: ${monthFmt.format(new Date(`${report.period_start}T00:00:00Z`))}` : "Hogyan találnak meg a Google-ben"}
+        </p>
+      </div>
+
+      {error ? (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          A riport most nem elérhető. Próbáld újra pár perc múlva.
+        </div>
+      ) : !report ? (
+        <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900">
+          Az első riport hamarosan elkészül.
+        </div>
+      ) : (
+        <Report site={site} report={report} />
+      )}
+    </div>
+  );
+}
+
+function Report({ site, report }) {
+  const { gsc, serp } = report.data;
+  const failed = report.status === "failed";
+  return (
+    <div className="space-y-6">
+      {!report.published_at && <DraftNotice slug={site.slug} report={report} failed={failed} />}
+      {!failed && (
+        <>
+          <Standing site={site} report={report} gsc={gsc} />
+          {serp && <GoogleRanking serp={serp} />}
+          {serp && <BusinessProfile serp={serp} />}
+          {gsc?.queries?.length >= MIN_QUERIES_TO_SHOW && <Queries queries={gsc.queries} />}
+          <Opportunities findings={report.findings} keywords={serp?.keywords} />
+          <p className="text-xs text-zinc-500">
+            Forrás: Google Search Console, Vercel Web Analytics és Google-találatok lekérdezése. A találati sorrend naponta változik, ezért a helyezések tájékoztató jellegűek, konkrét helyezést senki nem tud garantálni.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+// A vázlatot az RLS miatt csak a superadmin látja, így a gombot sem kell külön védeni a felületen.
+function DraftNotice({ slug, report, failed }) {
+  const publish = publishSeoReport.bind(null, slug, report.id);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+      <div>
+        <p className="font-medium">{failed ? "A riport nem készült el." : "Vázlat: az ügyfél még nem látja."}</p>
+        {report.error && <p className="mt-1">{report.error}</p>}
+      </div>
+      {!failed && (
+        <form action={publish}>
+          <button type="submit" className="rounded-lg bg-zinc-900 px-3 py-2 font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200">
+            Közzététel
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, subtitle, children }) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {subtitle && <p className="text-sm text-zinc-500">{subtitle}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// A hiba nem viszi magával a riportot: a Vercel-adat nélkül a tölcsér csak a megjelenést mutatja.
+async function loadTraffic(project, start, end) {
+  try {
+    return await getSeoTraffic(project, start, end);
+  } catch (error) {
+    console.error("SEO tölcsér:", error);
+    return null;
+  }
+}
+
+async function Standing({ site, report, gsc }) {
+  const period = reportPeriod(report.period_start.slice(0, 7));
+  const ctaNames = (site.cta_buttons ?? []).filter((name) => typeof name === "string");
+  const project = site.vercel_project_id
+    ? { projectId: site.vercel_project_id, teamId: site.vercel_team_id, conversions: ctaNames }
+    : null;
+  const [current, previous] = project
+    ? await Promise.all([loadTraffic(project, period.start, period.end), loadTraffic(project, period.prevStart, period.prevEnd)])
+    : [null, null];
+  const funnels = buildFunnels({ gsc, current, previous, period });
+  const growth = growthNote(gsc);
+
+  return (
+    <Section title="Hol tartunk" subtitle="A megjelenéstől a gombnyomásig, az elmúlt hónapban">
+      {gsc || current ? (
+        <div className={`${CARD} space-y-4`}>
+          {funnels.partialFrom && (
+            <p className="text-sm text-amber-800 dark:text-amber-300">
+              A látogatómérés kezdete: {dateFmt.format(new Date(`${funnels.partialFrom}T12:00:00Z`))} Ezért a látogatók és a gombnyomások nem a teljes hónapot fedik le.
+            </p>
+          )}
+          {!funnels.hasTraffic && (
+            <p className="text-sm text-zinc-500">A látogatók és a gombnyomások most nem érhetők el.</p>
+          )}
+          <SeoFunnel funnels={funnels} ctaNames={ctaNames} />
+          {growth && <p className="text-sm font-medium">{growth}</p>}
+        </div>
+      ) : (
+        <p className={`${CARD} text-sm text-zinc-500`}>Ehhez a hónaphoz nincs keresési adat.</p>
+      )}
+    </Section>
+  );
+}
+
+function Pill({ label, value }) {
+  return (
+    <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs dark:bg-zinc-800">
+      <span className="text-zinc-500">{label}:</span> <span className="font-medium">{value}</span>
+    </span>
+  );
+}
+
+const measuredAt = (serp) => `${serp.locationLabel} környékéről mérve (${dateFmt.format(new Date(serp.runAt))}). Három havonta frissül.`;
+
+function MeasuredKeywords({ measured, inTop, inTopLabel, children }) {
+  return (
+    <div className={CARD}>
+      <p className="text-sm">
+        Mért keresések: <span className="font-medium">{measured}</span> · {inTopLabel}: <span className="font-medium">{inTop}</span>
+      </p>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-medium">Részletek keresésenként</summary>
+        <ul className="mt-2 divide-y divide-zinc-200 dark:divide-zinc-800">{children}</ul>
+      </details>
+    </div>
+  );
+}
+
+function GoogleRanking({ serp }) {
+  const rows = serp.keywords.filter((k) => !k.error);
+  return (
+    <Section title="Google-helyezés" subtitle={`A weboldalad a Google találatai között, ${measuredAt(serp)}`}>
+      <MeasuredKeywords measured={rows.length} inTop={rows.filter((k) => k.rank !== null).length} inTopLabel="Az első 20 találatban">
+        {rows.map((k) => (
+          <li key={k.keyword} className="space-y-2 py-3 text-sm">
+            <p className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">{k.keyword}</span>
+              <Pill label="Weboldal" value={rankBand(k.rank)} />
+            </p>
+            {k.competitors.length > 0 && (
+              <p className="text-zinc-600 dark:text-zinc-300"><span className="text-zinc-500">Előtted:</span> {k.competitors.join(", ")}</p>
+            )}
+          </li>
+        ))}
+      </MeasuredKeywords>
+    </Section>
+  );
+}
+
+function BusinessProfile({ serp }) {
+  const rows = serp.keywords.filter((k) => !k.error && k.maps);
+  if (!rows.length) return null;
+  return (
+    <Section title="Google Cégprofil" subtitle={`A céged a térképes találatok között, ${measuredAt(serp)}`}>
+      <MeasuredKeywords measured={rows.length} inTop={rows.filter((k) => k.maps.rank !== null).length} inTopLabel="A térképes első 20-ban">
+        {rows.map((k) => (
+          <li key={k.keyword} className="space-y-2 py-3 text-sm">
+            <p className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">{k.keyword}</span>
+              <Pill label="Térkép" value={mapsBand(k.maps.rank)} />
+            </p>
+            {k.maps.competitors.length > 0 && (
+              <div className="text-zinc-600 dark:text-zinc-300">
+                <p className="text-zinc-500">Előtted:</p>
+                <ul className="mt-1 space-y-1">
+                  {k.maps.competitors.map((name) => <li key={name}>{name}</li>)}
+                </ul>
+              </div>
+            )}
+          </li>
+        ))}
+      </MeasuredKeywords>
+    </Section>
+  );
+}
+
+function Queries({ queries }) {
+  return (
+    <Section title="Amire már most megtalálnak" subtitle="Valós keresések az elmúlt hónapból, a céged neve nélkül">
+      <ul className={`${CARD} divide-y divide-zinc-200 py-0 dark:divide-zinc-800`}>
+        {queries.slice(0, 10).map((q) => (
+          <li key={q.query} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <span className="font-medium">{q.query}</span>
+            <span className="text-xs text-zinc-500">{rankBand(q.position > 20.5 ? null : Math.round(q.position))} · {nf.format(q.impressions)} megjelenés</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function Opportunities({ findings, keywords }) {
+  const cards = opportunityCards(findings, keywords);
+  return (
+    <Section title="Miben fejlődhetnénk" subtitle="A mérésekből ezek a következő lépések látszanak">
+      {cards.length ? (
+        <ul className="space-y-3">
+          {cards.map((card) => (
+            <li key={card.key} className={CARD}>
+              <p className="font-medium">{card.title}</p>
+              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">{card.why}</p>
+              <p className="mt-2 text-sm"><span className="font-medium">Mit lehet tenni:</span> {card.action}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`${CARD} text-sm text-zinc-500`}>Ebben a hónapban nincs új javaslat.</p>
+      )}
+    </Section>
+  );
+}
