@@ -1,9 +1,9 @@
 import { requireSite } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
-import { growthNote, mapsBand, opportunityCards, rankBand } from "@/lib/seo/copy";
-import { buildFunnels } from "@/lib/seo/funnel";
-import { reportPeriod } from "@/lib/seo/period";
-import { getSeoTraffic } from "@/lib/seo/traffic";
+import { belowImpressionTarget, FUNNEL_LOCK_TEXT, growthNote, mapsBand, opportunityCards, rankBand, stepAdvice } from "@/lib/seo/copy";
+import { buildFunnels, groupSources } from "@/lib/seo/funnel";
+import { historyStart, reportPeriod } from "@/lib/seo/period";
+import { getSeoHistory, getSeoTraffic } from "@/lib/seo/traffic";
 import { publishSeoReport } from "./actions";
 import { SeoFunnel } from "./SeoFunnel";
 
@@ -12,6 +12,8 @@ export const metadata = { title: "SEO" };
 const CARD = "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
 // Ennél kevesebb nem márkás keresésből nem érdemes listát mutatni: a Google kis forgalomnál a legtöbbet elrejti.
 const MIN_QUERIES_TO_SHOW = 5;
+// Ideiglenesen csak a tölcsér látszik. true: visszajön a növekedési mondat, a helyezések, a keresések és a javaslatok.
+const SHOW_DETAILS = false;
 
 const nf = new Intl.NumberFormat("hu-HU");
 const monthFmt = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", timeZone: "UTC" });
@@ -62,14 +64,18 @@ function Report({ site, report }) {
       {!report.published_at && <DraftNotice slug={site.slug} report={report} failed={failed} />}
       {!failed && (
         <>
-          <Standing site={site} report={report} gsc={gsc} />
-          {serp && <GoogleRanking serp={serp} />}
-          {serp && <BusinessProfile serp={serp} />}
-          {gsc?.queries?.length >= MIN_QUERIES_TO_SHOW && <Queries queries={gsc.queries} />}
-          <Opportunities findings={report.findings} keywords={serp?.keywords} />
-          <p className="text-xs text-zinc-500">
-            Forrás: Google Search Console, Vercel Web Analytics és Google-találatok lekérdezése. A találati sorrend naponta változik, ezért a helyezések tájékoztató jellegűek, konkrét helyezést senki nem tud garantálni.
-          </p>
+          <Overview site={site} report={report} gsc={gsc} serp={serp} />
+          {SHOW_DETAILS && (
+            <>
+              {serp && <GoogleRanking serp={serp} />}
+              {serp && <BusinessProfile serp={serp} />}
+              {gsc?.queries?.length >= MIN_QUERIES_TO_SHOW && <Queries queries={gsc.queries} />}
+              <Opportunities findings={report.findings} keywords={serp?.keywords} />
+              <p className="text-xs text-zinc-500">
+                Forrás: Google Search Console, Vercel Web Analytics és Google-találatok lekérdezése. A találati sorrend naponta változik, ezért a helyezések tájékoztató jellegűek, konkrét helyezést senki nem tud garantálni.
+              </p>
+            </>
+          )}
         </>
       )}
     </div>
@@ -109,46 +115,98 @@ function Section({ title, subtitle, children }) {
 }
 
 // A hiba nem viszi magával a riportot: a Vercel-adat nélkül a tölcsér csak a megjelenést mutatja.
-async function loadTraffic(project, start, end) {
+async function loadVercel(load) {
   try {
-    return await getSeoTraffic(project, start, end);
+    return await load();
   } catch (error) {
     console.error("SEO tölcsér:", error);
     return null;
   }
 }
 
-async function Standing({ site, report, gsc }) {
+function Sources({ sources }) {
+  const max = Math.max(1, ...sources.map((source) => source.count));
+  return (
+    <Section title="Honnan jönnek a megkeresések" subtitle="Gombnyomások forrásonként. A telefonra koppintás nem mindig jelent valódi hívást, ezért ez becslés.">
+      <ul className={`${CARD} space-y-3`}>
+        {sources.map((source) => (
+          <li key={source.label} className="text-sm">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 break-words">{source.label}</span>
+              <span className="font-medium tabular-nums">{nf.format(source.count)}</span>
+            </div>
+            <div className="mt-1 h-2 rounded-full bg-zinc-100 dark:bg-zinc-800">
+              <div className="h-2 rounded-full bg-zinc-800 dark:bg-zinc-200" style={{ width: `${(source.count / max) * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function NextStep({ step }) {
+  return (
+    <Section title="Következő lépés" subtitle="Ha szeretnéd, hogy több megkeresés érkezzen">
+      <div className={CARD}>
+        <p className="font-medium">{step.title}</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">{step.text}</p>
+      </div>
+    </Section>
+  );
+}
+
+async function Overview({ site, report, gsc, serp }) {
   const period = reportPeriod(report.period_start.slice(0, 7));
   const ctaNames = (site.cta_buttons ?? []).filter((name) => typeof name === "string");
   const project = site.vercel_project_id
     ? { projectId: site.vercel_project_id, teamId: site.vercel_team_id, conversions: ctaNames }
     : null;
-  const [current, previous] = project
-    ? await Promise.all([loadTraffic(project, period.start, period.end), loadTraffic(project, period.prevStart, period.prevEnd)])
-    : [null, null];
-  const funnels = buildFunnels({ gsc, current, previous, period });
+  const today = new Date().toISOString().slice(0, 10);
+  const [current, previous, history] = project
+    ? await Promise.all([
+        loadVercel(() => getSeoTraffic(project, period.start, period.end)),
+        loadVercel(() => getSeoTraffic(project, period.prevStart, period.prevEnd)),
+        loadVercel(() => getSeoHistory(project, historyStart(period.end, today), period.end)),
+      ])
+    : [null, null, null];
+  const funnels = buildFunnels({ gsc, current, previous, history, period });
+  const sources = groupSources(current?.sources);
+  const impressions = gsc?.current.impressions ?? null;
+  const locked = belowImpressionTarget(impressions);
+  const advice = stepAdvice({
+    results: gsc?.results,
+    keywords: serp?.keywords,
+    pages: current?.pages,
+    hasEvents: Object.values(history?.all.clicks ?? {}).some((clicks) => clicks > 0),
+    partial: Boolean(funnels.partialFrom),
+    impressions,
+  });
   const growth = growthNote(gsc);
 
   return (
+    <>
     <Section title="Hol tartunk" subtitle="A megjelenéstől a gombnyomásig, az elmúlt hónapban">
       {gsc || current ? (
         <div className={`${CARD} space-y-4`}>
-          {funnels.partialFrom && (
+          {!locked && funnels.partialFrom && (
             <p className="text-sm text-amber-800 dark:text-amber-300">
               A látogatómérés kezdete: {dateFmt.format(new Date(`${funnels.partialFrom}T12:00:00Z`))} Ezért a látogatók és a gombnyomások nem a teljes hónapot fedik le.
             </p>
           )}
-          {!funnels.hasTraffic && (
+          {!locked && !funnels.hasTraffic && (
             <p className="text-sm text-zinc-500">A látogatók és a gombnyomások most nem érhetők el.</p>
           )}
-          <SeoFunnel funnels={funnels} ctaNames={ctaNames} />
-          {growth && <p className="text-sm font-medium">{growth}</p>}
+          <SeoFunnel funnels={funnels} ctaNames={ctaNames} advice={advice} lockText={locked ? FUNNEL_LOCK_TEXT : null} />
+          {SHOW_DETAILS && growth && <p className="text-sm font-medium">{growth}</p>}
         </div>
       ) : (
         <p className={`${CARD} text-sm text-zinc-500`}>Ehhez a hónaphoz nincs keresési adat.</p>
       )}
     </Section>
+    {sources.length > 0 && <Sources sources={sources} />}
+    <NextStep step={advice.next} />
+    </>
   );
 }
 

@@ -1,16 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const nf = new Intl.NumberFormat("hu-HU");
 const count = (value) => (value === null ? "–" : nf.format(value));
 const percent = (value) =>
   `${new Intl.NumberFormat("hu-HU", { maximumFractionDigits: value < 0.1 ? 1 : 0 }).format(value * 100)}%`;
+const monthDate = (month) => new Date(`${month}-01T00:00:00Z`);
+const monthLong = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", timeZone: "UTC" });
+const monthShort = new Intl.DateTimeFormat("hu-HU", { month: "short", timeZone: "UTC" });
 
 const VIEWS = [
   { key: "google", label: "Google" },
   { key: "total", label: "Összesített" },
 ];
+const SPARK_MONTHS = 6;
 
 // A sáv alakja fix, nem arányos: 2400 → 180 → 26 mellett az alsó sáv olvashatatlan lenne.
 const SHAPES = [
@@ -18,6 +22,12 @@ const SHAPES = [
   { width: "86%", clipPath: "polygon(0 0, 100% 0, 90% 100%, 10% 100%)", color: "bg-zinc-200 dark:bg-zinc-700" },
   { width: "68%", clipPath: "polygon(0 0, 100% 0, 88% 100%, 12% 100%)", color: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" },
 ];
+
+function changeText(step) {
+  if (step.value === null || !step.previous) return null;
+  const change = Math.round(((step.value - step.previous) / step.previous) * 100);
+  return `Az előző hónaphoz: ${change > 0 ? "+" : ""}${change}%`;
+}
 
 function ViewSlider({ active, onChange }) {
   const index = VIEWS.findIndex((view) => view.key === active);
@@ -45,12 +55,79 @@ function ViewSlider({ active, onChange }) {
   );
 }
 
-function Step({ step, shape }) {
+function SparkBars({ series }) {
+  const recent = series.slice(-SPARK_MONTHS);
+  const max = Math.max(1, ...recent.map((point) => point.value ?? 0));
+  return (
+    <div className="mt-2 flex h-10 items-end gap-1">
+      {recent.map((point) => (
+        <span
+          key={point.month}
+          className={`flex-1 rounded-t ${point.value === null ? "border-b border-dashed border-zinc-400" : "bg-zinc-800 dark:bg-zinc-300"}`}
+          style={{ height: point.value ? `max(${(point.value / max) * 100}%, 2px)` : point.value === 0 ? "2px" : 0 }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// A kis grafikon csak valódi egérrel jelenik meg; érintésnél a koppintás rögtön a popupot nyitja.
+function Step({ step, shape, onOpen }) {
+  const change = changeText(step);
+  return (
+    <div className="group relative flex w-full justify-center">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${step.label}: ${count(step.value)}. Havi grafikon megnyitása`}
+        onClick={onOpen}
+        className={`cursor-pointer px-[13%] py-4 text-center outline-none transition hover:brightness-95 focus-visible:underline dark:hover:brightness-110 ${shape.color}`}
+        style={{ width: shape.width, clipPath: shape.clipPath }}
+      >
+        <span className="block text-xs font-medium">{step.label}</span>
+        <span className="mt-0.5 block text-2xl font-semibold tabular-nums">{count(step.value)}</span>
+        {step.previous !== null && <span className="mt-0.5 block text-xs">Előző hónap: {count(step.previous)}</span>}
+      </button>
+      <div
+        role="tooltip"
+        className="pointer-events-none absolute top-full left-1/2 z-20 mt-1 hidden w-52 -translate-x-1/2 rounded-lg border border-zinc-200 bg-white p-3 text-xs text-zinc-700 shadow-lg group-hover:block group-has-focus-visible:block dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+      >
+        <p className="font-medium">Utolsó hónapok</p>
+        <SparkBars series={step.series} />
+        {change && <p className="mt-2">{change}</p>}
+        <p className="mt-1 text-zinc-500">Kattints a havi grafikonhoz</p>
+      </div>
+    </div>
+  );
+}
+
+// Valódi szám nélkül: a homályosítás alatt se látsszon nulla vagy félrevezető adat.
+function LockedStep({ step, shape }) {
   return (
     <div className={`px-[13%] py-4 text-center ${shape.color}`} style={{ width: shape.width, clipPath: shape.clipPath }}>
-      <p className="text-xs font-medium">{step.label}</p>
-      <p className="mt-0.5 text-2xl font-semibold tabular-nums">{count(step.value)}</p>
-      {step.previous !== null && <p className="mt-0.5 text-xs">Előző hónap: {count(step.previous)}</p>}
+      <span className="block text-xs font-medium">{step.label}</span>
+      <span className="mt-0.5 block text-2xl font-semibold">•••</span>
+    </div>
+  );
+}
+
+function LockedSteps({ steps, text }) {
+  return (
+    <div className="relative flex w-full flex-col items-center">
+      <div aria-hidden="true" className="flex w-full select-none flex-col items-center blur-sm">
+        <LockedStep step={steps[1]} shape={SHAPES[1]} />
+        <div className="min-h-7" />
+        <LockedStep step={steps[2]} shape={SHAPES[2]} />
+      </div>
+      <div className="absolute inset-0 flex items-center justify-center px-4">
+        <p className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-3 text-sm font-medium text-zinc-900 shadow-md dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          {text}
+        </p>
+      </div>
     </div>
   );
 }
@@ -63,18 +140,117 @@ function Rate({ value, text }) {
   );
 }
 
-export function SeoFunnel({ funnels, ctaNames }) {
+function MonthlyChart({ series }) {
+  const [selected, setSelected] = useState(series.length - 1);
+  const max = Math.max(1, ...series.map((point) => point.value ?? 0));
+  const point = series[selected] ?? series[series.length - 1];
+  return (
+    <div>
+      <p className="text-sm">
+        <span className="text-zinc-500">{monthLong.format(monthDate(point.month))}:</span>{" "}
+        <span className="font-semibold tabular-nums">{point.value === null ? "nincs mérés" : count(point.value)}</span>
+      </p>
+      <div className="mt-3 flex h-40 items-end gap-1 border-b border-zinc-200 dark:border-zinc-700">
+        {series.map((item, index) => (
+          <button
+            key={item.month}
+            type="button"
+            aria-label={`${monthLong.format(monthDate(item.month))}: ${item.value === null ? "nincs mérés" : count(item.value)}`}
+            onPointerEnter={() => setSelected(index)}
+            onFocus={() => setSelected(index)}
+            onClick={() => setSelected(index)}
+            className="flex h-full min-w-0 flex-1 cursor-pointer items-end rounded-t outline-none focus-visible:ring-2 focus-visible:ring-zinc-500"
+          >
+            <span
+              className={`block w-full rounded-t ${
+                item.value === null
+                  ? "border-b-2 border-dashed border-zinc-300 dark:border-zinc-600"
+                  : index === selected
+                    ? "bg-zinc-900 dark:bg-white"
+                    : "bg-zinc-400 dark:bg-zinc-500"
+              }`}
+              style={{ height: item.value ? `max(${(item.value / max) * 100}%, 3px)` : item.value === 0 ? "3px" : 0 }}
+            />
+          </button>
+        ))}
+      </div>
+      <div className="mt-1 flex justify-between text-xs text-zinc-500">
+        <span>{monthShort.format(monthDate(series[0].month))}</span>
+        {series.length > 1 && <span>{monthShort.format(monthDate(series[series.length - 1].month))}</span>}
+      </div>
+    </div>
+  );
+}
+
+function StepDialog({ step, advice, onClose }) {
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    if (step) dialogRef.current?.showModal();
+  }, [step]);
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+      aria-labelledby="seo-step-title"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl bg-white p-0 text-zinc-900 shadow-xl backdrop:bg-black/50 dark:bg-zinc-900 dark:text-zinc-100"
+    >
+      {step && (
+        <div className="space-y-4 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <h3 id="seo-step-title" className="text-lg font-semibold">{step.label} havonta</h3>
+            <button
+              type="button"
+              aria-label="Bezárás"
+              onClick={() => dialogRef.current?.close()}
+              className="cursor-pointer rounded-md px-2 py-1 text-zinc-500 outline-none hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-500 dark:hover:bg-zinc-800"
+            >
+              ✕
+            </button>
+          </div>
+          <MonthlyChart key={step.label} series={step.series} />
+          {advice && (
+            <div className="text-sm">
+              <p className="font-medium">{advice.title}</p>
+              <p className="mt-1 text-zinc-600 dark:text-zinc-300">{advice.text}</p>
+            </div>
+          )}
+          {step.key !== "impressions" && (
+            <p className="text-xs text-zinc-500">Az első mért hónap alacsonyabb lehet, ha a mérés hónap közben indult.</p>
+          )}
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+export function SeoFunnel({ funnels, ctaNames, advice, lockText = null }) {
   const [active, setActive] = useState("google");
+  const [openKey, setOpenKey] = useState(null);
   const { steps, entryRate, clickRate } = funnels[active];
+  const stepProps = (index) => ({ step: steps[index], shape: SHAPES[index], onOpen: () => setOpenKey(steps[index].key) });
+  const dialog = <StepDialog step={steps.find((step) => step.key === openKey)} advice={advice[openKey]} onClose={() => setOpenKey(null)} />;
+  if (lockText) {
+    return (
+      <div className="flex flex-col items-center">
+        <Step {...stepProps(0)} />
+        <div className="min-h-7" />
+        <LockedSteps steps={steps} text={lockText} />
+        {dialog}
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
       <ViewSlider active={active} onChange={setActive} />
       <div className="flex flex-col items-center">
-        <Step step={steps[0]} shape={SHAPES[0]} />
+        <Step {...stepProps(0)} />
         <Rate value={entryRate} text="eljutott az oldalra" />
-        <Step step={steps[1]} shape={SHAPES[1]} />
+        <Step {...stepProps(1)} />
         <Rate value={clickRate} text="nyomott gombot" />
-        <Step step={steps[2]} shape={SHAPES[2]} />
+        <Step {...stepProps(2)} />
       </div>
       <p className="text-xs text-zinc-500">
         {active === "google"
@@ -82,6 +258,7 @@ export function SeoFunnel({ funnels, ctaNames }) {
           : "A látogatók és a gombnyomások minden forrásból számolnak, a megjelenés csak a Google keresőből."}
         {ctaNames.length > 0 && ` Gombnyomás: ${ctaNames.join(", ")}.`}
       </p>
+      {dialog}
     </div>
   );
 }
