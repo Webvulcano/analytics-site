@@ -145,6 +145,34 @@ function Sources({ sources }) {
   );
 }
 
+function Keywords({ keywords }) {
+  const sorted = [...keywords].sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
+  return (
+    <Section title="Kulcsszavak" subtitle="Hányan keresnek rájuk havonta Magyarországon, és hol jelensz meg">
+      <div className={`${CARD} overflow-x-auto`}>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500 dark:border-zinc-800">
+              <th scope="col" className="py-2 pr-3 font-medium">Kulcsszó</th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium">Keresés/hó</th>
+              <th scope="col" className="py-2 font-medium">Helyezés</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((k) => (
+              <tr key={k.keyword} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
+                <td className="py-2 pr-3">{k.keyword}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{k.volume === null || k.volume === undefined ? "–" : nf.format(k.volume)}</td>
+                <td className="py-2 text-zinc-600 dark:text-zinc-300">{k.error ? "–" : rankBand(k.rank)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
 function NextStep({ step }) {
   return (
     <Section title="Következő lépés" subtitle="Ha szeretnéd, hogy több megkeresés érkezzen">
@@ -206,6 +234,7 @@ async function Overview({ site, report, gsc, serp }) {
     </Section>
     {sources.length > 0 && <Sources sources={sources} />}
     <NextStep step={advice.next} />
+    {serp?.keywords?.length > 0 && <Keywords keywords={serp.keywords} />}
     </>
   );
 }
