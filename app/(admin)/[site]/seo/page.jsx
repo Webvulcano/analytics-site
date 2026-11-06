@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { requireSite } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 import { checklistView } from "@/lib/seo/checks";
-import { belowImpressionTarget, FUNNEL_LOCK_TEXT, growthNote, mapsBand, opportunityCards, rankBand, stepAdvice, TARGET_IMPRESSIONS } from "@/lib/seo/copy";
+import { belowImpressionTarget, FUNNEL_LOCK_TEXT, growthNote, mapsBand, opportunityCards, rankBand, TARGET_IMPRESSIONS } from "@/lib/seo/copy";
 import { buildFunnels, groupSources } from "@/lib/seo/funnel";
 import { reportPeriod } from "@/lib/seo/period";
 import { readSnapshot } from "@/lib/seo/snapshot";
@@ -27,22 +28,32 @@ export default async function SeoPage({ params }) {
   const { site: slug } = await params;
   const { site } = await requireSite(slug);
   const supabase = await createClient();
-  const { data: report, error } = await supabase
-    .from("seo_reports")
-    .select("id, period_start, status, error, data, findings, tasks, published_at")
-    .eq("site_id", site.id)
-    .order("period_start", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const [{ data: report, error }, { data: isAdmin }] = await Promise.all([
+    supabase
+      .from("seo_reports")
+      .select("id, period_start, status, error, data, findings, tasks, published_at")
+      .eq("site_id", site.id)
+      .order("period_start", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase.rpc("seo_is_superadmin"),
+  ]);
   if (error) console.error("SEO riport:", error);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
-      <div>
-        <h1 className="text-2xl font-semibold">SEO</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          {report ? `Havi riport: ${monthFmt.format(new Date(`${report.period_start}T00:00:00Z`))}` : "Hogyan találnak meg a Google-ben"}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">SEO</h1>
+          <p className="mt-1 text-sm text-zinc-500">
+            {report ? `Havi riport: ${monthFmt.format(new Date(`${report.period_start}T00:00:00Z`))}` : "Hogyan találnak meg a Google-ben"}
+          </p>
+        </div>
+        {isAdmin === true && (
+          <Link href={`/${site.slug}/seo/kulcsszavak`} className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
+            Kulcsszavak kezelése
+          </Link>
+        )}
       </div>
 
       {error ? (
@@ -249,12 +260,11 @@ function Milestones({ slug, milestones, stats, locked, canEdit }) {
 const shortMonth = new Intl.DateTimeFormat("hu-HU", { month: "short", timeZone: "UTC" });
 
 function Goal({ impressions, series }) {
-  const reached = impressions >= TARGET_IMPRESSIONS;
   const months = series.filter((point) => point.value !== null).slice(-6);
   const max = Math.max(1, ...months.map((point) => point.value));
   return (
     <section className={CARD}>
-      <h2 className="text-lg font-semibold">{reached ? `Első cél elérve: havi ${nf.format(TARGET_IMPRESSIONS)} Google-megjelenés` : `Első cél: havi ${nf.format(TARGET_IMPRESSIONS)} Google-megjelenés`}</h2>
+      <h2 className="text-lg font-semibold">Első cél: havi {nf.format(TARGET_IMPRESSIONS)} Google-megjelenés</h2>
       <p className="mt-1 tabular-nums">
         <span className="text-3xl font-semibold">{nf.format(impressions)}</span>
         <span className="text-sm text-zinc-500"> / {nf.format(TARGET_IMPRESSIONS)}</span>
@@ -286,14 +296,6 @@ async function Overview({ site, report, gsc, serp, traffic }) {
   const sources = groupSources(current?.sources);
   const impressions = gsc?.current.impressions ?? null;
   const locked = belowImpressionTarget(impressions);
-  const advice = stepAdvice({
-    results: gsc?.results,
-    keywords: serp?.keywords,
-    pages: current?.pages,
-    hasEvents: Object.values(history?.all.clicks ?? {}).some((clicks) => clicks > 0),
-    partial: Boolean(funnels.partialFrom),
-    impressions,
-  });
   const growth = growthNote(gsc);
   const supabase = await createClient();
   const [statsResult, milestonesResult, adminResult, overridesResult] = await Promise.all([
@@ -311,10 +313,7 @@ async function Overview({ site, report, gsc, serp, traffic }) {
   const views = { website: checklistView(tasks, overrides, "website", canEdit) };
   if (canEdit) views.gbp = checklistView(tasks, overrides, "gbp", canEdit);
 
-  return (
-    <>
-    {impressions !== null && <Goal impressions={impressions} series={funnels.google.steps[0].series} />}
-    {tasks.length > 0 && <SeoChecklist slug={site.slug} views={views} canEdit={canEdit} />}
+  const funnelSection = (
     <Section title="A megjelenéstől a gombnyomásig" subtitle="Az elmúlt hónapban">
       {gsc || current ? (
         <div className={`${CARD} space-y-4`}>
@@ -326,13 +325,22 @@ async function Overview({ site, report, gsc, serp, traffic }) {
           {!locked && !funnels.hasTraffic && (
             <p className="text-sm text-zinc-500">A látogatók és a gombnyomások most nem érhetők el.</p>
           )}
-          <SeoFunnel funnels={funnels} ctaNames={ctaNames} advice={advice} lockText={locked ? FUNNEL_LOCK_TEXT : null} milestones={milestones} />
+          <SeoFunnel funnels={funnels} ctaNames={ctaNames} lockText={locked ? FUNNEL_LOCK_TEXT : null} milestones={milestones} />
           {SHOW_DETAILS && growth && <p className="text-sm font-medium">{growth}</p>}
         </div>
       ) : (
         <p className={`${CARD} text-sm text-zinc-500`}>Ehhez a hónaphoz nincs keresési adat.</p>
       )}
     </Section>
+  );
+  const reached = impressions !== null && !locked;
+
+  return (
+    <>
+    {reached && funnelSection}
+    {locked && <Goal impressions={impressions} series={funnels.google.steps[0].series} />}
+    {tasks.length > 0 && <SeoChecklist slug={site.slug} views={views} canEdit={canEdit} />}
+    {!reached && funnelSection}
     {sources.length > 0 && <Sources sources={sources} />}
     {serp?.keywords?.length > 0 && <Keywords keywords={serp.keywords} />}
     <Milestones slug={site.slug} milestones={milestones} stats={statsResult.data ?? []} locked={locked} canEdit={canEdit} />

@@ -2,7 +2,64 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSite } from "@/lib/dal";
+import { collectSuggestions } from "@/lib/seo/dataforseo";
+import { cleanKeywords, parseSeeds, pickSuggestions } from "@/lib/seo/suggest";
 import { createClient } from "@/lib/supabase/server";
+
+// Jogosultság a DB-ben: csak superadmin. A hibát visszaadjuk, mert élesben a Next elrejti a dobott üzenetet.
+export async function saveSeoKeywords(siteSlug, list) {
+  const { site } = await requireSite(String(siteSlug));
+  const keywords = cleanKeywords(list);
+  if (!keywords) return { error: "Érvénytelen kulcsszólista." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("seo_set_keywords", { p_site: site.id, p_keywords: keywords });
+  if (error) {
+    console.error("SEO kulcsszavak:", error);
+    return { error: "A mentés nem sikerült." };
+  }
+  revalidatePath(`/${site.slug}/seo/kulcsszavak`);
+  return { keywords };
+}
+
+// Fizetős hívás, ezért a jogosultságot előtte, az alkalmazásban is ellenőrizzük.
+export async function requestSeoSuggestions(siteSlug, seedText) {
+  const { site } = await requireSite(String(siteSlug));
+  const supabase = await createClient();
+  const { data: isAdmin } = await supabase.rpc("seo_is_superadmin");
+  if (isAdmin !== true) return { error: "Nincs jogosultságod." };
+  const { data: settings, error: settingsError } = await supabase.rpc("seo_keyword_settings", { p_site: site.id });
+  if (settingsError || !settings) return { error: "A SEO-beállítás nem érhető el." };
+
+  const seeds = parseSeeds(seedText);
+  if (!seeds.length && !site.site_url) return { error: "Írj be legalább egy szót, ennél az ügyfélnél nincs weboldalcím." };
+
+  let result;
+  try {
+    result = await collectSuggestions({ seeds, siteUrl: site.site_url });
+  } catch (error) {
+    console.error("SEO javaslat:", error);
+    return { error: error.message };
+  }
+
+  const suggestions = {
+    created_at: new Date().toISOString(),
+    source: seeds.length ? "seeds" : "site",
+    seeds,
+    items: pickSuggestions(result.rows, { existing: settings.keywords, brandTerms: settings.brand_terms }),
+    cost: result.cost,
+  };
+  // A hívást már kifizettük: mentési hibánál is megkapod az eredményt, csak újratöltés után nem lesz meg.
+  const { error: saveError } = await supabase.rpc("seo_save_keyword_suggestions", {
+    p_site: site.id,
+    p_source: suggestions.source,
+    p_seeds: seeds,
+    p_items: suggestions.items,
+    p_cost: suggestions.cost,
+  });
+  if (saveError) console.error("SEO javaslat mentése:", saveError);
+  revalidatePath(`/${site.slug}/seo/kulcsszavak`);
+  return { suggestions, unsaved: Boolean(saveError) };
+}
 
 // Server Actions are public endpoints: a jogosultságot a seo_publish_report ellenőrzi a DB-ben (csak superadmin).
 export async function publishSeoReport(siteSlug, reportId) {

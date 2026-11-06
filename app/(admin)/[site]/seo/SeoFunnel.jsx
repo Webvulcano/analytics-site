@@ -16,6 +16,14 @@ const VIEWS = [
 ];
 const SPARK_MONTHS = 6;
 
+// 500 megjelenéstől: keskenyedő tölcsér. A sáv alakja fix, nem arányos: 2400 → 180 → 26 mellett az alsó sáv olvashatatlan lenne.
+const SHAPES = [
+  { width: "100%", clipPath: "polygon(0 0, 100% 0, 93% 100%, 7% 100%)", color: "bg-zinc-100 dark:bg-zinc-800" },
+  { width: "86%", clipPath: "polygon(0 0, 100% 0, 90% 100%, 10% 100%)", color: "bg-zinc-200 dark:bg-zinc-700" },
+  { width: "68%", clipPath: "polygon(0 0, 100% 0, 88% 100%, 12% 100%)", color: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" },
+];
+
+// 500 megjelenés alatt: egymás melletti csempék, a két utolsó zárva.
 const TILE = "w-full rounded-lg border border-zinc-200 bg-zinc-50 px-1 py-3 text-center dark:border-zinc-700 dark:bg-zinc-800";
 
 function Arrow() {
@@ -75,8 +83,22 @@ function SparkBars({ series }) {
 }
 
 // A kis grafikon csak valódi egérrel jelenik meg; érintésnél a koppintás rögtön a popupot nyitja.
-function Step({ step, onOpen }) {
+function StepTooltip({ step }) {
   const change = changeText(step);
+  return (
+    <div
+      role="tooltip"
+      className="pointer-events-none absolute top-full left-1/2 z-20 mt-1 hidden w-52 -translate-x-1/2 rounded-lg border border-zinc-200 bg-white p-3 text-xs text-zinc-700 shadow-lg group-hover:block group-has-focus-visible:block dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+    >
+      <p className="font-medium">Utolsó hónapok</p>
+      <SparkBars series={step.series} />
+      {change && <p className="mt-2">{change}</p>}
+      <p className="mt-1 text-zinc-500">Kattints a havi grafikonhoz</p>
+    </div>
+  );
+}
+
+function Step({ step, onOpen }) {
   return (
     <div className="group relative flex h-full w-full justify-center">
       <button
@@ -90,16 +112,36 @@ function Step({ step, onOpen }) {
         <span className="mt-0.5 block text-xs font-medium text-zinc-600 dark:text-zinc-300">{step.label}</span>
         {step.previous !== null && <span className="mt-0.5 block text-xs text-zinc-500">Előző hónap: {count(step.previous)}</span>}
       </button>
-      <div
-        role="tooltip"
-        className="pointer-events-none absolute top-full left-1/2 z-20 mt-1 hidden w-52 -translate-x-1/2 rounded-lg border border-zinc-200 bg-white p-3 text-xs text-zinc-700 shadow-lg group-hover:block group-has-focus-visible:block dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-      >
-        <p className="font-medium">Utolsó hónapok</p>
-        <SparkBars series={step.series} />
-        {change && <p className="mt-2">{change}</p>}
-        <p className="mt-1 text-zinc-500">Kattints a havi grafikonhoz</p>
-      </div>
+      <StepTooltip step={step} />
     </div>
+  );
+}
+
+function FunnelStep({ step, shape, onOpen }) {
+  return (
+    <div className="group relative flex w-full justify-center">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${step.label}: ${count(step.value)}. Havi grafikon megnyitása`}
+        onClick={onOpen}
+        className={`cursor-pointer px-[13%] py-4 text-center outline-none transition hover:brightness-95 focus-visible:underline dark:hover:brightness-110 ${shape.color}`}
+        style={{ width: shape.width, clipPath: shape.clipPath }}
+      >
+        <span className="block text-xs font-medium">{step.label}</span>
+        <span className="mt-0.5 block text-2xl font-semibold tabular-nums">{count(step.value)}</span>
+        {step.previous !== null && <span className="mt-0.5 block text-xs">Előző hónap: {count(step.previous)}</span>}
+      </button>
+      <StepTooltip step={step} />
+    </div>
+  );
+}
+
+function Rate({ value, text }) {
+  return (
+    <p className="min-h-7 py-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+      {value !== null && <>↓ {percent(value)} {text}</>}
+    </p>
   );
 }
 
@@ -164,7 +206,7 @@ function MonthlyChart({ series, milestones }) {
   );
 }
 
-function StepDialog({ step, advice, milestones, onClose }) {
+function StepDialog({ step, milestones, onClose }) {
   const dialogRef = useRef(null);
   useEffect(() => {
     if (step) dialogRef.current?.showModal();
@@ -193,12 +235,6 @@ function StepDialog({ step, advice, milestones, onClose }) {
             </button>
           </div>
           <MonthlyChart key={step.label} series={step.series} milestones={milestones} />
-          {advice && (
-            <div className="text-sm">
-              <p className="font-medium">{advice.title}</p>
-              <p className="mt-1 text-zinc-600 dark:text-zinc-300">{advice.text}</p>
-            </div>
-          )}
           {step.key !== "impressions" && (
             <p className="text-xs text-zinc-500">Az első mért hónap alacsonyabb lehet, ha a mérés hónap közben indult.</p>
           )}
@@ -208,12 +244,12 @@ function StepDialog({ step, advice, milestones, onClose }) {
   );
 }
 
-export function SeoFunnel({ funnels, ctaNames, advice, lockText = null, milestones = [] }) {
+export function SeoFunnel({ funnels, ctaNames, lockText = null, milestones = [] }) {
   const [active, setActive] = useState("google");
   const [openKey, setOpenKey] = useState(null);
   const { steps, entryRate, clickRate } = funnels[active];
   const stepProps = (index) => ({ step: steps[index], onOpen: () => setOpenKey(steps[index].key) });
-  const dialog = <StepDialog step={steps.find((step) => step.key === openKey)} advice={advice[openKey]} milestones={milestones} onClose={() => setOpenKey(null)} />;
+  const dialog = <StepDialog step={steps.find((step) => step.key === openKey)} milestones={milestones} onClose={() => setOpenKey(null)} />;
   if (lockText) {
     return (
       <div className="space-y-2">
@@ -229,21 +265,16 @@ export function SeoFunnel({ funnels, ctaNames, advice, lockText = null, mileston
       </div>
     );
   }
-  const rates = [
-    entryRate !== null && `${percent(entryRate)} eljutott az oldalra`,
-    clickRate !== null && `${percent(clickRate)} nyomott gombot`,
-  ].filter(Boolean);
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <ViewSlider active={active} onChange={setActive} />
-      <div className={STRIP}>
-        <Step {...stepProps(0)} />
-        <span className={CENTERED}><Arrow /></span>
-        <Step {...stepProps(1)} />
-        <span className={CENTERED}><Arrow /></span>
-        <Step {...stepProps(2)} />
+      <div className="flex flex-col items-center">
+        <FunnelStep {...stepProps(0)} shape={SHAPES[0]} />
+        <Rate value={entryRate} text="eljutott az oldalra" />
+        <FunnelStep {...stepProps(1)} shape={SHAPES[1]} />
+        <Rate value={clickRate} text="nyomott gombot" />
+        <FunnelStep {...stepProps(2)} shape={SHAPES[2]} />
       </div>
-      {rates.length > 0 && <p className="text-center text-sm text-zinc-600 dark:text-zinc-300">{rates.join(" · ")}</p>}
       <p className="text-xs text-zinc-500">
         {active === "google"
           ? "A Google-ből jött látogatók a találati listából, a hirdetésekből és a Cégprofilból együtt számolnak."
