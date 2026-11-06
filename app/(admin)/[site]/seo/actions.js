@@ -13,6 +13,16 @@ export async function publishSeoReport(siteSlug, reportId) {
   revalidatePath(`/${site.slug}`, "layout");
 }
 
+// Jogosultság a DB-ben: csak superadmin. override: "done", "hidden" vagy null (jelölés törlése).
+export async function setSeoTaskOverride(siteSlug, key, override) {
+  const { site } = await requireSite(String(siteSlug));
+  if (override !== null && override !== "done" && override !== "hidden") throw new Error("Érvénytelen jelölés.");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("seo_set_task_override", { p_site: site.id, p_key: String(key), p_override: override });
+  if (error) throw new Error("A jelölés mentése nem sikerült.");
+  revalidatePath(`/${site.slug}/seo`);
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Jogosultság a DB-ben: mindkét RPC csak superadminnak fut le.

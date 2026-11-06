@@ -1,11 +1,13 @@
 import { requireSite } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
-import { belowImpressionTarget, FUNNEL_LOCK_TEXT, growthNote, mapsBand, opportunityCards, rankBand, stepAdvice } from "@/lib/seo/copy";
+import { checklistView } from "@/lib/seo/checks";
+import { belowImpressionTarget, FUNNEL_LOCK_TEXT, growthNote, mapsBand, opportunityCards, rankBand, stepAdvice, TARGET_IMPRESSIONS } from "@/lib/seo/copy";
 import { buildFunnels, groupSources } from "@/lib/seo/funnel";
-import { historyStart, reportPeriod } from "@/lib/seo/period";
+import { reportPeriod } from "@/lib/seo/period";
+import { readSnapshot } from "@/lib/seo/snapshot";
 import { compareMilestone } from "@/lib/seo/stats";
-import { getSeoHistory, getSeoTraffic } from "@/lib/seo/traffic";
 import { addSeoMilestone, deleteSeoMilestone, publishSeoReport } from "./actions";
+import { SeoChecklist } from "./SeoChecklist";
 import { SeoFunnel } from "./SeoFunnel";
 
 export const metadata = { title: "SEO" };
@@ -13,6 +15,7 @@ export const metadata = { title: "SEO" };
 const CARD = "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
 // Ennél kevesebb nem márkás keresésből nem érdemes listát mutatni: a Google kis forgalomnál a legtöbbet elrejti.
 const MIN_QUERIES_TO_SHOW = 5;
+const KEYWORDS_SHOWN = 5;
 // Ideiglenesen csak a tölcsér látszik. true: visszajön a növekedési mondat, a helyezések, a keresések és a javaslatok.
 const SHOW_DETAILS = false;
 
@@ -26,7 +29,7 @@ export default async function SeoPage({ params }) {
   const supabase = await createClient();
   const { data: report, error } = await supabase
     .from("seo_reports")
-    .select("id, period_start, status, error, data, findings, published_at")
+    .select("id, period_start, status, error, data, findings, tasks, published_at")
     .eq("site_id", site.id)
     .order("period_start", { ascending: false })
     .limit(1)
@@ -58,14 +61,14 @@ export default async function SeoPage({ params }) {
 }
 
 function Report({ site, report }) {
-  const { gsc, serp } = report.data;
+  const { gsc, serp, traffic } = readSnapshot(report.data);
   const failed = report.status === "failed";
   return (
     <div className="space-y-6">
       {!report.published_at && <DraftNotice slug={site.slug} report={report} failed={failed} />}
       {!failed && (
         <>
-          <Overview site={site} report={report} gsc={gsc} serp={serp} />
+          <Overview site={site} report={report} gsc={gsc} serp={serp} traffic={traffic} />
           {SHOW_DETAILS && (
             <>
               {serp && <GoogleRanking serp={serp} />}
@@ -115,16 +118,6 @@ function Section({ title, subtitle, children }) {
   );
 }
 
-// A hiba nem viszi magával a riportot: a Vercel-adat nélkül a tölcsér csak a megjelenést mutatja.
-async function loadVercel(load) {
-  try {
-    return await load();
-  } catch (error) {
-    console.error("SEO tölcsér:", error);
-    return null;
-  }
-}
-
 function Sources({ sources }) {
   const max = Math.max(1, ...sources.map((source) => source.count));
   return (
@@ -148,27 +141,32 @@ function Sources({ sources }) {
 
 function Keywords({ keywords }) {
   const sorted = [...keywords].sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
+  const max = Math.max(1, ...sorted.map((k) => k.volume ?? 0));
+  const row = (k) => (
+    <li key={k.keyword} className="text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="min-w-0 break-words font-medium">{k.keyword}</span>
+        <span className="text-xs text-zinc-500">{k.error ? "Nincs mérés" : rankBand(k.rank)}</span>
+      </div>
+      <div className="mt-1 flex items-center gap-2">
+        <div className="h-2 flex-1 rounded-full bg-zinc-100 dark:bg-zinc-800">
+          {k.volume > 0 && <div className="h-2 rounded-full bg-zinc-800 dark:bg-zinc-200" style={{ width: `${(k.volume / max) * 100}%` }} />}
+        </div>
+        <span className="w-28 shrink-0 text-right text-xs tabular-nums text-zinc-500">{k.volume === null || k.volume === undefined ? "–" : `${nf.format(k.volume)} keresés/hó`}</span>
+      </div>
+    </li>
+  );
+  const rest = sorted.slice(KEYWORDS_SHOWN);
   return (
     <Section title="Kulcsszavak" subtitle="Hányan keresnek rájuk havonta Magyarországon, és hol jelensz meg">
-      <div className={`${CARD} overflow-x-auto`}>
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-zinc-200 text-left text-xs text-zinc-500 dark:border-zinc-800">
-              <th scope="col" className="py-2 pr-3 font-medium">Kulcsszó</th>
-              <th scope="col" className="py-2 pr-3 text-right font-medium">Keresés/hó</th>
-              <th scope="col" className="py-2 font-medium">Helyezés</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((k) => (
-              <tr key={k.keyword} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
-                <td className="py-2 pr-3">{k.keyword}</td>
-                <td className="py-2 pr-3 text-right tabular-nums">{k.volume === null || k.volume === undefined ? "–" : nf.format(k.volume)}</td>
-                <td className="py-2 text-zinc-600 dark:text-zinc-300">{k.error ? "–" : rankBand(k.rank)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className={`${CARD} space-y-3`}>
+        <ul className="space-y-3">{sorted.slice(0, KEYWORDS_SHOWN).map(row)}</ul>
+        {rest.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">További {rest.length} kulcsszó</summary>
+            <ul className="mt-3 space-y-3">{rest.map(row)}</ul>
+          </details>
+        )}
       </div>
     </Section>
   );
@@ -248,31 +246,42 @@ function Milestones({ slug, milestones, stats, locked, canEdit }) {
   );
 }
 
-function NextStep({ step }) {
+const shortMonth = new Intl.DateTimeFormat("hu-HU", { month: "short", timeZone: "UTC" });
+
+function Goal({ impressions, series }) {
+  const reached = impressions >= TARGET_IMPRESSIONS;
+  const months = series.filter((point) => point.value !== null).slice(-6);
+  const max = Math.max(1, ...months.map((point) => point.value));
   return (
-    <Section title="Következő lépés" subtitle="Ha szeretnéd, hogy több megkeresés érkezzen">
-      <div className={CARD}>
-        <p className="font-medium">{step.title}</p>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">{step.text}</p>
+    <section className={CARD}>
+      <h2 className="text-lg font-semibold">{reached ? `Első cél elérve: havi ${nf.format(TARGET_IMPRESSIONS)} Google-megjelenés` : `Első cél: havi ${nf.format(TARGET_IMPRESSIONS)} Google-megjelenés`}</h2>
+      <p className="mt-1 tabular-nums">
+        <span className="text-3xl font-semibold">{nf.format(impressions)}</span>
+        <span className="text-sm text-zinc-500"> / {nf.format(TARGET_IMPRESSIONS)}</span>
+      </p>
+      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800" role="progressbar" aria-valuemin={0} aria-valuemax={TARGET_IMPRESSIONS} aria-valuenow={Math.min(impressions, TARGET_IMPRESSIONS)} aria-label="Haladás a célhoz">
+        <div className="h-full rounded-full bg-zinc-900 dark:bg-white" style={{ width: `${Math.min(100, (impressions / TARGET_IMPRESSIONS) * 100)}%` }} />
       </div>
-    </Section>
+      {months.length > 1 && (
+        <div className="mt-4 flex gap-1.5">
+          {months.map((point, index) => (
+            <div key={point.month} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+              <div className="flex h-12 w-full items-end">
+                <div className={`w-full rounded-t ${index === months.length - 1 ? "bg-zinc-900 dark:bg-white" : "bg-zinc-300 dark:bg-zinc-600"}`} style={{ height: `max(${(point.value / max) * 100}%, 2px)` }} />
+              </div>
+              <span className="text-xs tabular-nums text-zinc-500">{shortMonth.format(new Date(`${point.month}-01T00:00:00Z`))} {nf.format(point.value)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
-async function Overview({ site, report, gsc, serp }) {
+async function Overview({ site, report, gsc, serp, traffic }) {
   const period = reportPeriod(report.period_start.slice(0, 7));
   const ctaNames = (site.cta_buttons ?? []).filter((name) => typeof name === "string");
-  const project = site.vercel_project_id
-    ? { projectId: site.vercel_project_id, teamId: site.vercel_team_id, conversions: ctaNames }
-    : null;
-  const today = new Date().toISOString().slice(0, 10);
-  const [current, previous, history] = project
-    ? await Promise.all([
-        loadVercel(() => getSeoTraffic(project, period.start, period.end)),
-        loadVercel(() => getSeoTraffic(project, period.prevStart, period.prevEnd)),
-        loadVercel(() => getSeoHistory(project, historyStart(period.end, today), period.end)),
-      ])
-    : [null, null, null];
+  const { current = null, previous = null, history = null } = traffic ?? {};
   const funnels = buildFunnels({ gsc, current, previous, history, period });
   const sources = groupSources(current?.sources);
   const impressions = gsc?.current.impressions ?? null;
@@ -287,17 +296,26 @@ async function Overview({ site, report, gsc, serp }) {
   });
   const growth = growthNote(gsc);
   const supabase = await createClient();
-  const [statsResult, milestonesResult, adminResult] = await Promise.all([
+  const [statsResult, milestonesResult, adminResult, overridesResult] = await Promise.all([
     supabase.from("seo_monthly_stats").select("month, impressions, search_clicks, visitors_google, cta_google, traffic_partial").eq("site_id", site.id),
     supabase.from("seo_milestones").select("id, date, title").eq("site_id", site.id).order("date", { ascending: false }),
     supabase.rpc("seo_is_superadmin"),
+    supabase.from("seo_task_overrides").select("key, override").eq("site_id", site.id),
   ]);
   if (statsResult.error || milestonesResult.error) console.error("SEO mérföldkövek:", statsResult.error ?? milestonesResult.error);
+  if (overridesResult.error) console.error("SEO jelölések:", overridesResult.error);
   const milestones = milestonesResult.data ?? [];
+  const canEdit = adminResult.data === true;
+  const tasks = report.tasks ?? [];
+  const overrides = overridesResult.data ?? [];
+  const views = { website: checklistView(tasks, overrides, "website", canEdit) };
+  if (canEdit) views.gbp = checklistView(tasks, overrides, "gbp", canEdit);
 
   return (
     <>
-    <Section title="Hol tartunk" subtitle="A megjelenéstől a gombnyomásig, az elmúlt hónapban">
+    {impressions !== null && <Goal impressions={impressions} series={funnels.google.steps[0].series} />}
+    {tasks.length > 0 && <SeoChecklist slug={site.slug} views={views} canEdit={canEdit} />}
+    <Section title="A megjelenéstől a gombnyomásig" subtitle="Az elmúlt hónapban">
       {gsc || current ? (
         <div className={`${CARD} space-y-4`}>
           {!locked && funnels.partialFrom && (
@@ -316,9 +334,8 @@ async function Overview({ site, report, gsc, serp }) {
       )}
     </Section>
     {sources.length > 0 && <Sources sources={sources} />}
-    <NextStep step={advice.next} />
     {serp?.keywords?.length > 0 && <Keywords keywords={serp.keywords} />}
-    <Milestones slug={site.slug} milestones={milestones} stats={statsResult.data ?? []} locked={locked} canEdit={adminResult.data === true} />
+    <Milestones slug={site.slug} milestones={milestones} stats={statsResult.data ?? []} locked={locked} canEdit={canEdit} />
     </>
   );
 }
