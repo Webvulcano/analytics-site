@@ -211,6 +211,28 @@ export function normalizeManifest(manifest) {
   const conversions = vercel?.conversions ?? null;
   if (conversions && !(Array.isArray(conversions) && conversions.every((c) => typeof c === "string" && c.trim())))
     fail("analytics.vercel.conversions: eseménynevek listája kell");
+  // CTA buttons shown on the SEO page (preview + clicks): { event, label, path, kind, place? }. The button carries
+  // data-cta="<event>" on the site, or data-cta="<event>@<place>" when the row has a place (the event's `hely`
+  // property; a list = several names counted together, the first one is highlighted). Stored in cta_buttons
+  // next to the conversion names (strings).
+  const ctaButtons = vercel?.ctaButtons ?? [];
+  const CTA_KINDS = ["quote", "phone", "email", "form", "social", "other"];
+  if (!Array.isArray(ctaButtons)) fail("analytics.vercel.ctaButtons: lista kell");
+  for (const [i, b] of ctaButtons.entries()) {
+    if (typeof b?.event !== "string" || !b.event.trim()) fail(`analytics.vercel.ctaButtons[${i}].event: eseménynév kell`);
+    if (typeof b.label !== "string" || !b.label.trim()) fail(`analytics.vercel.ctaButtons[${i}].label: felirat kell`);
+    if (typeof b.path !== "string" || !b.path.startsWith("/")) fail(`analytics.vercel.ctaButtons[${i}].path: "/…" kell`);
+    if (b.kind != null && !CTA_KINDS.includes(b.kind)) fail(`analytics.vercel.ctaButtons[${i}].kind: ${CTA_KINDS.join(" | ")}`);
+    if (b.place != null && ![b.place].flat().every((p) => typeof p === "string" && p.trim()))
+      fail(`analytics.vercel.ctaButtons[${i}].place: hely-név vagy hely-nevek listája kell`);
+  }
+  const buttons = ctaButtons.map((b) => ({
+    event: b.event,
+    label: b.label,
+    path: b.path,
+    kind: b.kind ?? "other",
+    ...(b.place != null ? { place: b.place } : {}),
+  }));
   return {
     site: {
       slug: m.site.slug,
@@ -225,7 +247,7 @@ export function normalizeManifest(manifest) {
       vercel_project_id: vercel?.projectId ?? null,
       vercel_team_id: vercel?.teamId ?? null,
       cta_event: a.ctaEvent ?? "cta_click",
-      cta_buttons: conversions ?? a.ctaButtons ?? [],
+      cta_buttons: [...(conversions ?? a.ctaButtons ?? []), ...buttons],
       gallery,
       blog,
       reviews,
