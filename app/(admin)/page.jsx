@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getCurrentUser, listMySites } from "@/lib/dal";
+import { getCurrentUser, isSuperadmin, listMySites } from "@/lib/dal";
+import AdminUsage from "@/components/admin/AdminUsage";
 import NoAccess from "@/components/admin/NoAccess";
 import SignOutButton from "@/components/admin/SignOutButton";
 import { PageSkeleton } from "@/components/admin/Skeletons";
@@ -19,7 +20,7 @@ export default function HomePage() {
 }
 
 async function SitePicker() {
-  const [user, sites] = await Promise.all([getCurrentUser(), listMySites()]);
+  const [user, sites, superadmin] = await Promise.all([getCurrentUser(), listMySites(), isSuperadmin()]);
 
   if (sites.length === 0) return <NoAccess email={user.email} />;
   if (sites.length === 1) redirect(`/${sites[0].slug}/szerkesztes`);
@@ -43,6 +44,11 @@ async function SitePicker() {
           </li>
         ))}
       </ul>
+      {superadmin && (
+        <Suspense fallback={null}>
+          <AdminUsage sites={sites} />
+        </Suspense>
+      )}
     </div>
   );
 }
