@@ -5,6 +5,8 @@ import { requireSite } from "@/lib/dal";
 import { collectSuggestions } from "@/lib/seo/dataforseo";
 import { cleanKeywords, parseSeeds, pickSuggestions } from "@/lib/seo/suggest";
 import { createClient } from "@/lib/supabase/server";
+import { ctaButtonsOf } from "@/lib/seo/cta";
+import { getCtaPages } from "@/lib/vercel-analytics";
 
 // Jogosultság a DB-ben: csak superadmin. A hibát visszaadjuk, mert élesben a Next elrejti a dobott üzenetet.
 export async function saveSeoKeywords(siteSlug, list) {
@@ -100,4 +102,23 @@ export async function deleteSeoMilestone(siteSlug, id) {
   const { error } = await supabase.rpc("seo_delete_milestone", { p_id: String(id) });
   if (error) throw new Error("A mérföldkő törlése nem sikerült.");
   revalidatePath(`/${site.slug}/seo`);
+}
+
+// CTA-lista: a kiválasztott gombsor nyomásai aloldalanként. A gomb (esemény + helyek) a site manifestjéből jön,
+// a kliens csak a kulcsát és az időszakot küldi; az időszak a tölcsér lezárt Vercel-ablaka (max. 366 nap).
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+export async function getCtaPagesAction(siteSlug, key, start, end, view = "total") {
+  const { site } = await requireSite(String(siteSlug));
+  if (!site.vercel_project_id) return { error: "Nincs mérés ehhez az oldalhoz." };
+  const button = ctaButtonsOf(site).find((b) => b.key === key);
+  if (!button) return { error: "Ismeretlen gomb." };
+  const days = (Date.parse(end) - Date.parse(start)) / 86400000;
+  if (!DAY_RE.test(start) || !DAY_RE.test(end) || !(days >= 0 && days <= 366)) return { error: "Érvénytelen időszak." };
+  try {
+    const project = { projectId: site.vercel_project_id, teamId: site.vercel_team_id };
+    return { pages: await getCtaPages(project, button, start, end, view === "google") };
+  } catch (error) {
+    console.error("SEO gombok aloldalanként:", error);
+    return { error: "Az aloldalankénti bontás most nem érhető el." };
+  }
 }
