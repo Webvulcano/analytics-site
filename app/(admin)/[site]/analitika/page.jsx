@@ -1,12 +1,10 @@
 import { Suspense } from "react";
 import { requireSite } from "@/lib/dal";
-import { getVercelAnalytics, parseRange, RANGES } from "@/lib/vercel-analytics";
-import { ConversionList, DailyChart, ListCard, RangeTabs, StatCard } from "@/components/analytics/Dashboard";
+import { getVercelAnalytics, parseRange } from "@/lib/vercel-analytics";
+import { RangeTabs } from "@/components/analytics/Dashboard";
+import AnalyticsView from "@/components/analytics/AnalyticsView";
 
 export const metadata = { title: "Analitika" };
-
-const DEVICES = { desktop: "Számítógép", mobile: "Mobil", tablet: "Tablet" };
-const countryName = new Intl.DisplayNames(["hu"], { type: "region" });
 
 export default async function AnalyticsPage({ params, searchParams }) {
   const [{ site: slug }, { range }] = await Promise.all([params, searchParams]);
@@ -18,7 +16,7 @@ export default async function AnalyticsPage({ params, searchParams }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">Analitika</h1>
-          <p className="mt-1 text-sm text-zinc-500">Látogatók és konverziók a weboldalon</p>
+          <p className="mt-1 text-sm text-zinc-500">Látogatók és konverziók a weboldalon, tegnapig (naponta reggel frissül)</p>
         </div>
         {site.vercel_project_id && <RangeTabs slug={site.slug} active={rangeKey} />}
       </div>
@@ -27,6 +25,8 @@ export default async function AnalyticsPage({ params, searchParams }) {
         <Suspense key={rangeKey} fallback={<DashboardSkeleton />}>
           <AnalyticsData
             project={{
+              // siteId: az adat a DB-pillanatképből jön (tegnapig, a reggeli cron készíti el).
+              siteId: site.id,
               projectId: site.vercel_project_id,
               teamId: site.vercel_team_id,
               conversions: (site.cta_buttons ?? []).filter((c) => typeof c === "string"),
@@ -56,58 +56,7 @@ async function AnalyticsData({ project, rangeKey }) {
     );
   }
 
-  const { totals } = data;
-  const rate = totals.visitors ? `${Math.round((totals.converters / totals.visitors) * 100)}%` : "–";
-  const goalNames = data.conversions.filter((c) => c.goal).map((c) => c.name).join(", ");
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard label="Oldalmegtekintés" value={totals.pageviews} info="Minden egyes oldalbetöltés. Ha valaki 3 oldalt megnéz, az 3 megtekintés." />
-        <StatCard label="Látogató" value={totals.visitors} info="Hány különböző ember járt az oldalon. Süti nélkül, naponta újraszámolva: aki több napon is visszajön, vagy telefonról és gépről is megnézi, többször számít." />
-        <StatCard
-          label="Konverzió"
-          value={totals.converters}
-          info={`Hány különböző látogató lépett kapcsolatba legalább egyszer: ${goalNames || "—"}. Aki többször kattint, egynek számít. Kattintások összesen: ${totals.conversionClicks}.`}
-        />
-        <StatCard
-          label="Konverziós arány"
-          value={rate}
-          info="Konvertáló látogatók ÷ összes látogató. Megmutatja, a látogatók hány százaléka foglalt, telefonált vagy írt."
-        />
-      </div>
-
-      <DailyChart days={data.daily} rangeLabel={RANGES[rangeKey].label} />
-
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-lg font-semibold">Konverziók</h2>
-          <p className="text-sm text-zinc-500">
-            Kattintások eseményenként — kattints egy sorra: melyik oldalon, melyik szekcióban, melyik gombra kattintottak.
-            {totals.interest > 0 && <> Az „érdeklődés” jelűek nem konverziók (pl. útvonal, vélemények): {totals.interest} kattintás.</>}
-          </p>
-        </div>
-        <ConversionList events={data.conversions} />
-      </section>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <ListCard title="Legnézettebb oldalak" items={data.pages} />
-        <ListCard title="Honnan jöttek" items={data.referrers.map((r) => ({ ...r, label: r.label || "Közvetlen / ismeretlen" }))} />
-        <ListCard title="Országok" items={data.countries.map((r) => ({ ...r, label: r.label === "Others" ? r.label : safeCountry(r.label) }))} />
-        <ListCard title="Eszközök" items={data.devices.map((r) => ({ ...r, label: DEVICES[r.label] ?? r.label }))} />
-      </div>
-
-      <p className="text-xs text-zinc-500">Forrás: Vercel Web Analytics (csak az éles oldal). Napok UTC szerint; az adatok kb. 15 percenként frissülnek.</p>
-    </div>
-  );
-}
-
-function safeCountry(code) {
-  try {
-    return code ? countryName.of(code) : "Ismeretlen";
-  } catch {
-    return code;
-  }
+  return <AnalyticsView data={data} rangeKey={rangeKey} />;
 }
 
 function DashboardSkeleton() {

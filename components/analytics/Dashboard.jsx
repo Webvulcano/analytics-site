@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { RANGES } from "@/lib/vercel-analytics";
+import { MoreRows } from "./MoreRows";
 
 // Analitika building blocks (server components, no client JS): hover/focus tooltips and
 // expandable rows are plain CSS + <details>.
@@ -72,9 +73,22 @@ export function InfoTip({ text }) {
   );
 }
 
-export function ListCard({ title, items }) {
+// collapsed: ennyi sor látszik alapból, a többi a „Továbbiak” gomb mögött (null: mind látszik).
+export function ListCard({ title, items, collapsed = null }) {
   const rows = withOthersLast(items);
   const max = Math.max(1, ...rows.map((r) => r.value));
+  const row = (r, i) => (
+    <li key={i} className="relative flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm">
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 rounded-md bg-zinc-100 dark:bg-zinc-800"
+        style={{ width: `${(r.value / max) * 100}%` }}
+      />
+      <span className="relative min-w-0 truncate" title={r.label}>{r.label}</span>
+      <span className="relative shrink-0 tabular-nums text-zinc-600 dark:text-zinc-300">{fmt(r.value)}</span>
+    </li>
+  );
+  const cut = collapsed && rows.length > collapsed ? collapsed : rows.length;
   return (
     <div className={CARD}>
       <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -82,19 +96,10 @@ export function ListCard({ title, items }) {
         <span className="text-xs text-zinc-500">megtekintés</span>
       </div>
       {rows.length ? (
-        <ul className="space-y-1">
-          {rows.map((r, i) => (
-            <li key={i} className="relative flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-sm">
-              <span
-                aria-hidden="true"
-                className="absolute inset-y-0 left-0 rounded-md bg-zinc-100 dark:bg-zinc-800"
-                style={{ width: `${(r.value / max) * 100}%` }}
-              />
-              <span className="relative min-w-0 truncate" title={r.label}>{r.label}</span>
-              <span className="relative shrink-0 tabular-nums text-zinc-600 dark:text-zinc-300">{fmt(r.value)}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-1">{rows.slice(0, cut).map(row)}</ul>
+          {cut < rows.length && <MoreRows count={rows.length - cut}>{rows.slice(cut).map((r, i) => row(r, cut + i))}</MoreRows>}
+        </>
       ) : (
         <p className="py-4 text-center text-sm text-zinc-500">Nincs adat ebben az időszakban.</p>
       )}

@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/keepalive", "schedule": "0 6 * * *" },
-    { "path": "/api/seo-cron", "schedule": "0 6 5 * *" }
+    { "path": "/api/seo-cron", "schedule": "0 6 5 * *" },
+    { "path": "/api/analytics-sync", "schedule": "0 3-5 * * *" }
   ]
 }
