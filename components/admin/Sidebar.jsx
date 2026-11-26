@@ -11,7 +11,7 @@ const NAV = [
 ];
 
 export default function Sidebar({ site, sites, user }) {
-  const nav = [
+  const nav = site.onlyAnalytics ? [NAV[1]] : [
     NAV[0],
     ...(site.galleryLabel ? [{ segment: "portfolio", label: site.galleryLabel, icon: GridIcon }] : []),
     ...(site.blogLabel ? [{ segment: "blog", label: site.blogLabel, icon: DocIcon }] : []),
