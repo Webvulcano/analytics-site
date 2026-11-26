@@ -22,7 +22,7 @@ const VIEWS = [
 function ViewSlider({ active, onChange }) {
   const index = VIEWS.findIndex((view) => view.key === active);
   return (
-    <div role="group" aria-label="Adatforrás" className="relative grid w-64 max-w-full grid-cols-2 rounded-full bg-zinc-200 p-1 dark:bg-zinc-800">
+    <div role="group" aria-label="Adatforrás" data-tour="view" className="relative grid w-64 max-w-full grid-cols-2 rounded-full bg-zinc-200 p-1 dark:bg-zinc-800">
       <span
         aria-hidden="true"
         className="absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none dark:bg-zinc-600"
@@ -47,7 +47,7 @@ function ViewSlider({ active, onChange }) {
 
 function RangeTabs({ active, onChange }) {
   return (
-    <div role="group" aria-label="Időszak" className="flex gap-1 rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
+    <div role="group" aria-label="Időszak" data-tour="range" className="flex gap-1 rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-800 dark:bg-zinc-900">
       {Object.entries(TREND_RANGES).map(([key, item]) => (
         <button
           key={key}

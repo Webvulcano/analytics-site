@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import AnalyticsTour from "./AnalyticsTour";
 import { requireSite } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 // Checklista ideiglenesen kikapcsolva (2026-11-18)
@@ -60,7 +61,10 @@ export default async function AnalyticsPage({ params, searchParams }) {
     <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Analitika</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold">Analitika</h1>
+            <AnalyticsTour />
+          </div>
           <p className="mt-1 text-sm text-zinc-500">Hogyan találnak meg a Google-ben, és mit csinálnak a weboldalon</p>
         </div>
         {/* Kulcsszavak kezelése gomb ideiglenesen kikapcsolva (2026-11-18)
@@ -160,9 +164,9 @@ function DemoSwitch({ slug, active }) {
   );
 }
 
-function Section({ title, subtitle, children }) {
+function Section({ title, subtitle, tour, children }) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-3" data-tour={tour}>
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
         {subtitle && <p className="text-sm text-zinc-500">{subtitle}</p>}
@@ -252,7 +256,7 @@ function Milestones({ slug, milestones, stats, locked, canEdit }) {
   if (!milestones.length && !canEdit) return null;
   const add = addSeoMilestone.bind(null, slug);
   return (
-    <Section title="Előtte és utána" subtitle="Mennyit változott a statisztika egy-egy munka indulása óta.">
+    <Section tour="milestones" title="Előtte és utána" subtitle="Mennyit változott a statisztika egy-egy munka indulása óta.">
       {milestones.length > 0 && (
         <ul className="space-y-3">
           {milestones.map((milestone) => (
@@ -357,7 +361,7 @@ async function Overview({ site, reportMonth, gsc, serp, traffic, variant }) {
   // if (canEdit) views.gbp = checklistView(tasks, overrides, "gbp", canEdit);
 
   const funnelSection = (
-    <Section title="A megjelenéstől a gombnyomásig">
+    <Section tour="funnel" title="A megjelenéstől a gombnyomásig">
       {live.gsc || live.traffic ? (
         <div className={`${CARD} space-y-4`}>
           <SeoFunnel funnelsByRange={funnelsByRange} lockText={locked ? FUNNEL_LOCK_TEXT : null} milestones={milestones} />
@@ -376,13 +380,13 @@ async function Overview({ site, reportMonth, gsc, serp, traffic, variant }) {
     {locked && <Goal impressions={impressions} series={funnels.google.steps[0].series} />} */}
     {/* {tasks.length > 0 && <SeoChecklist slug={site.slug} views={views} canEdit={canEdit} />} */}
     {/* Cím nélkül: a felső Google / Összesített sáv mutatja, mit látsz. */}
-    <section>
+    <section data-tour="trend">
       <Suspense fallback={<div className={`${CARD} h-72 animate-pulse`} />}>
         <SearchTrend slug={site.slug} project={project} />
       </Suspense>
     </section>
     {project && live.window && ctaButtonsOf(site).length > 0 && (
-      <Section title="Melyik gomb hoz megkeresést?" subtitle="A weboldal gombjai és hányszor nyomták meg őket. Válassz gombot: az előnézet megmutatja, hol van.">
+      <Section tour="cta" title="Melyik gomb hoz megkeresést?" subtitle="A weboldal gombjai és hányszor nyomták meg őket. Válassz gombot: az előnézet megmutatja, hol van.">
         <Suspense fallback={<div className={`${CARD} h-96 animate-pulse`} />}>
           <CtaSection site={site} project={project} liveByRange={liveByRange} />
         </Suspense>
@@ -390,14 +394,14 @@ async function Overview({ site, reportMonth, gsc, serp, traffic, variant }) {
     )}
     {/* Kulcsszavak: a gombok alatt, a Látogatók előtt (Lehel, 2026-11-18). */}
     {KEYWORD_SECTION_SITES.includes(site.slug) && (
-      <Section title="Kulcsszavak" subtitle="Ezekre a keresésekre jelent meg a weboldalad a Google-ben.">
+      <Section tour="keywords" title="Kulcsszavak" subtitle="Ezekre a keresésekre jelent meg a weboldalad a Google-ben.">
         <Suspense fallback={<div className={`${CARD} h-72 animate-pulse`} />}>
           <KeywordSection siteId={site.id} />
         </Suspense>
       </Section>
     )}
     {project && live.window && (
-      <Section title="Látogatók">
+      <Section tour="visitors" title="Látogatók">
         <RangePanes
           panes={Object.fromEntries(Object.entries(liveByRange).filter(([, item]) => item.window).map(([key, item]) => [
             key,
