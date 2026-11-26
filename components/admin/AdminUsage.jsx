@@ -5,7 +5,7 @@ const MENU_LABELS = {
   "": "Kezdőlap",
   szerkesztes: "Szerkesztés",
   analitika: "Analitika",
-  seo: "SEO",
+  seo: "Analitika (régi SEO)",
   blog: "Blog",
   portfolio: "Portfólió",
   ertekelesek: "Értékelések",

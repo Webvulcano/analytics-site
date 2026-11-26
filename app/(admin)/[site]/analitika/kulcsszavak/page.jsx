@@ -18,8 +18,8 @@ export default async function SeoKeywordsPage({ params }) {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
       <div>
-        <Link href={`/${site.slug}/seo`} className="text-sm text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100">
-          Vissza a SEO-riporthoz
+        <Link href={`/${site.slug}/analitika`} className="text-sm text-zinc-500 underline hover:text-zinc-900 dark:hover:text-zinc-100">
+          Vissza az Analitikához
         </Link>
         <h1 className="mt-2 text-2xl font-semibold">SEO kulcsszavak</h1>
         <p className="mt-1 text-sm text-zinc-500">Ezeket méri a rendszer, és ezekből készülnek a teendők. Az ügyfél ezt az oldalt nem látja.</p>

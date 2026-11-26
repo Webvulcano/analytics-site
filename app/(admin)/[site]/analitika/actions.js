@@ -19,7 +19,7 @@ export async function saveSeoKeywords(siteSlug, list) {
     console.error("SEO kulcsszavak:", error);
     return { error: "A mentés nem sikerült." };
   }
-  revalidatePath(`/${site.slug}/seo/kulcsszavak`);
+  revalidatePath(`/${site.slug}/analitika/kulcsszavak`);
   return { keywords };
 }
 
@@ -59,7 +59,7 @@ export async function requestSeoSuggestions(siteSlug, seedText) {
     p_cost: suggestions.cost,
   });
   if (saveError) console.error("SEO javaslat mentése:", saveError);
-  revalidatePath(`/${site.slug}/seo/kulcsszavak`);
+  revalidatePath(`/${site.slug}/analitika/kulcsszavak`);
   return { suggestions, unsaved: Boolean(saveError) };
 }
 
@@ -79,7 +79,7 @@ export async function setSeoTaskOverride(siteSlug, key, override) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("seo_set_task_override", { p_site: site.id, p_key: String(key), p_override: override });
   if (error) throw new Error("A jelölés mentése nem sikerült.");
-  revalidatePath(`/${site.slug}/seo`);
+  revalidatePath(`/${site.slug}/analitika`);
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,7 +93,7 @@ export async function addSeoMilestone(siteSlug, formData) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("seo_add_milestone", { p_site: site.id, p_date: date, p_title: title });
   if (error) throw new Error("A mérföldkő mentése nem sikerült.");
-  revalidatePath(`/${site.slug}/seo`);
+  revalidatePath(`/${site.slug}/analitika`);
 }
 
 export async function deleteSeoMilestone(siteSlug, id) {
@@ -101,7 +101,7 @@ export async function deleteSeoMilestone(siteSlug, id) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("seo_delete_milestone", { p_id: String(id) });
   if (error) throw new Error("A mérföldkő törlése nem sikerült.");
-  revalidatePath(`/${site.slug}/seo`);
+  revalidatePath(`/${site.slug}/analitika`);
 }
 
 // CTA-lista: a kiválasztott gombsor nyomásai aloldalanként. A gomb (esemény + helyek) a site manifestjéből jön,

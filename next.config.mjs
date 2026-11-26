@@ -5,6 +5,10 @@ const nextConfig = {
   partialPrefetching: true,
   // The admin frames the client sites, but is never framed itself → frame-ancestors 'none'
   // (clickjacking). Cross-origin requests only get our origin as referrer (e.g. preview links).
+  // A régi SEO menü az Analitika lett (2026-11-26): a régi linkek ide mutatnak.
+  async redirects() {
+    return [{ source: "/:site/seo/:path*", destination: "/:site/analitika/:path*", permanent: false }];
+  },
   async headers() {
     return [
       {
