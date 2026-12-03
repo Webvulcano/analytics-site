@@ -119,6 +119,7 @@ const str = (v) => (typeof v === "string" ? v : "");
 function cleanItem(item) {
   const out = {};
   for (const [k, v] of Object.entries(item)) {
+    if (k === "_hidden") continue; // admin-only flag
     if (typeof v === "string" || (isPlainObject(v) && v.type === "doc")) out[k] = v;
   }
   return out;
@@ -166,10 +167,15 @@ function createAccessor(data, requestedLocale) {
     lines(key) {
       return splitLines(this.text(key));
     },
-    // list field → array of item objects (string / rich text values only)
+    // list field → array of item objects (string / rich text values only). Items hidden in the admin
+    // (_hidden: "1", hideable lists) are left out, so list indexes = the visible items' order.
     list(key) {
       const v = resolve(data.fields[key]);
-      return Array.isArray(v) ? v.filter(isPlainObject).map(cleanItem) : [];
+      return Array.isArray(v)
+        ? v
+            .filter((item) => isPlainObject(item) && item._hidden !== "1")
+            .map(cleanItem)
+        : [];
     },
     // single image slot → { src, width, height, alt } | null
     image(key) {

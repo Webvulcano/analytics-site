@@ -5,6 +5,8 @@ import { textToDoc } from "./cms-richtext";
 // CMS_OFFLINE mode (local development without the CMS).
 
 const KEY = /^[a-z0-9_]+$/;
+// List item key of a hideable list: "1" = hidden on the site (kept in the admin, never deleted).
+export const HIDDEN_KEY = "_hidden";
 const FIELD_TYPES = new Set(["text", "textarea", "richtext", "url", "list"]);
 const ITEM_TYPES = new Set(["text", "textarea", "richtext", "url"]);
 
@@ -110,7 +112,16 @@ export function normalizeManifest(manifest) {
             // hidden: the item carries it (e.g. an icon id), but the admin panel doesn't show it
             ...(it.hidden ? { hidden: true } : {}),
           }));
-          options.count = Array.isArray(f.default) ? f.default.length : 0; // MVP: fix darabszám
+          // addable: the editor can append new items → no fixed item count.
+          // hideable: items can be hidden (never deleted) → a hidden "_hidden" item field ("1" = hidden).
+          if (f.addable) options.addable = true;
+          else options.count = Array.isArray(f.default) ? f.default.length : 0; // fix darabszám
+          if (f.hideable) {
+            options.hideable = true;
+            if (!options.itemFields.some((it) => it.key === HIDDEN_KEY)) {
+              options.itemFields.push({ key: HIDDEN_KEY, label: "Rejtett", type: "text", maxLength: 1, hidden: true });
+            }
+          }
         }
 
         const normalized = { ...f, itemFields: options.itemFields };

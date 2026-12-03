@@ -20,6 +20,16 @@ import ResizableAside, { usePanelWidth } from "./ResizableAside";
 import { EDITING_LOCKED_MESSAGE } from "@/lib/editor/lock";
 
 const clone = (v) => (v === undefined ? v : structuredClone(v));
+// Hideable lists: the site renders only the visible items, so its item indexes skip the hidden ones.
+const isHidden = (item) => item?._hidden === "1";
+// stored index → index on the page (null: hidden, not on the page)
+const visibleIndex = (list, i) => (isHidden(list[i]) ? null : list.slice(0, i).filter((it) => !isHidden(it)).length);
+// index on the page → stored index
+const storedIndex = (list, v) => {
+  let seen = -1;
+  for (let i = 0; i < list.length; i++) if (!isHidden(list[i]) && ++seen === v) return i;
+  return v;
+};
 // Client sites mark module areas with data-cms="@gallery" / "@reviews" / "@packages": managed on their own admin page.
 const MODULE_KEYS = { "@gallery": { labelKey: "galleryLabel", segment: "portfolio" }, "@reviews": { labelKey: "reviewsLabel", segment: "ertekelesek" }, "@packages": { labelKey: "packagesLabel", segment: "csomagok" } };
 
@@ -73,10 +83,10 @@ export default function Editor({ site, fields, initialValues, initialImages, ini
   );
 
   // Refs so the message listener always sees the latest state without re-subscribing.
-  const stateRef = useRef({ mode, dirty, target, draft });
+  const stateRef = useRef({ mode, dirty, target, draft, values, locale });
   useEffect(() => {
-    stateRef.current = { mode, dirty, target, draft };
-  }, [mode, dirty, target, draft]);
+    stateRef.current = { mode, dirty, target, draft, values, locale };
+  }, [mode, dirty, target, draft, values, locale]);
 
   // Editor state of an image slot: alt text of the saved image + a not-yet-saved upload.
   const slotDraft = useCallback(
@@ -135,7 +145,13 @@ export default function Editor({ site, fields, initialValues, initialImages, ini
         }
         if (!fieldsByKey.has(msg.key) && !slotsByKey.has(msg.key)) return;
         setModuleHint(null);
-        selectTarget({ key: msg.key, i: msg.i ?? null, f: msg.f ?? null });
+        let i = msg.i ?? null;
+        const f = fieldsByKey.get(msg.key);
+        if (i != null && f?.options?.hideable) {
+          const saved = resolveValue(f, stateRef.current.values, stateRef.current.locale, site.defaultLocale);
+          if (Array.isArray(saved)) i = storedIndex(saved, i);
+        }
+        selectTarget({ key: msg.key, i, f: msg.f ?? null });
       }
     }
     window.addEventListener("message", onMessage);
@@ -175,7 +191,8 @@ export default function Editor({ site, fields, initialValues, initialImages, ini
     if (field.type === "list" && sub) {
       const def = field.options.itemFields.find((d) => d.key === sub.f);
       setDraft((list) => list.map((item, i) => (i === sub.i ? { ...item, [sub.f]: value } : item)));
-      post({ type: MSG.PREVIEW, key: field.key, i: sub.i, f: sub.f, kind: previewKind(def), value });
+      const shown = field.options.hideable ? visibleIndex(draft, sub.i) : sub.i;
+      if (shown != null) post({ type: MSG.PREVIEW, key: field.key, i: shown, f: sub.f, kind: previewKind(def), value });
     } else {
       setDraft(value);
       post({ type: MSG.PREVIEW, key: field.key, kind: previewKind(field), value });
@@ -197,10 +214,33 @@ export default function Editor({ site, fields, initialValues, initialImages, ini
     setStatus(null);
   }
 
+  // Addable lists: append an empty item (the save requires every visible sub-field filled in).
+  // New and hidden/shown items appear on the page after saving (the framed page reloads).
+  function handleAddItem() {
+    if (!field || field.type !== "list" || !field.options.addable) return;
+    const empty = Object.fromEntries(field.options.itemFields.map((d) => [d.key, ""]));
+    setDraft([...draft, empty]);
+    setReordered(true);
+    setDirty(true);
+    setStatus(null);
+  }
+
+  // Hideable lists: items are never deleted, only hidden on the site (and shown again).
+  function handleToggleHidden(i) {
+    if (!field || field.type !== "list" || !field.options.hideable) return;
+    const next = draft.map((item, j) => (j === i ? { ...item, _hidden: isHidden(item) ? "" : "1" } : item));
+    setDraft(next);
+    previewWhole(field, next);
+    setReordered(true);
+    setDirty(true);
+    setStatus(null);
+  }
+
   // Push a whole field value into the preview (used after reset to default).
   function previewWhole(f, value) {
     if (f.type === "list") {
-      value.forEach((item, i) =>
+      const shown = f.options.hideable ? value.filter((item) => !isHidden(item)) : value;
+      shown.forEach((item, i) =>
         f.options.itemFields.forEach((def) =>
           post({ type: MSG.PREVIEW, key: f.key, i, f: def.key, kind: previewKind(def), value: item[def.key] ?? "" })
         )
@@ -584,6 +624,9 @@ export default function Editor({ site, fields, initialValues, initialImages, ini
             draft={draft}
             onChange={handleChange}
             onReorder={handleReorder}
+            onAddItem={handleAddItem}
+            onToggleHidden={handleToggleHidden}
+            onShowList={field?.type === "list" ? () => selectTarget({ key: field.key, i: null, f: null }) : undefined}
             onSave={handleSave}
             onCancel={handleCancel}
             onReset={handleReset}
