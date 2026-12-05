@@ -69,6 +69,8 @@ function RangeList({ view }) {
   return (
     <div className={`${CARD} space-y-3`}>
       {view.rows.length ? <KeywordTable rows={rows} /> : <p className="text-sm text-zinc-500">Ebben az időszakban még nincs megjeleníthető keresés.</p>}
+      {/* Lehel, 2026-12-05: a helyezés a fő oldalé, mint a „Helyezés havonta”-ban. */}
+      {view.rows.length > 0 && <p className="text-xs text-zinc-500">Helyezés: a keresésre legtöbbször megjelenő oldalad átlagos helye, a térképes (Cégprofil) találat nélkül.</p>}
       {view.rows.length > COLLAPSED && (
         !open ? (
           <button type="button" className={BUTTON} onClick={() => setOpen(true)}>
