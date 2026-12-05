@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LOW_IMPRESSIONS, positionBand } from "@/lib/seo/monthly";
+import { positionBand } from "@/lib/seo/monthly";
 
 const CARD = "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
 const SELECT = "w-full max-w-md cursor-pointer rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-900";
@@ -12,7 +12,6 @@ const BAND_CLASS = {
   beyond: "text-zinc-400 dark:text-zinc-500",
 };
 
-const nf = new Intl.NumberFormat("hu-HU");
 const pf = new Intl.NumberFormat("hu-HU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const monthShort = new Intl.DateTimeFormat("hu-HU", { month: "short", timeZone: "UTC" });
 const monthLong = new Intl.DateTimeFormat("hu-HU", { year: "numeric", month: "long", timeZone: "UTC" });
@@ -26,7 +25,9 @@ const cellText = (cell, month) => {
   const name = monthLong.format(asDate(month));
   if (!cell) return `${name}: nem jelent meg a Google-ben`;
   const page = cell.page ? ` · oldal: ${cell.page}` : "";
-  return `${name}: átlagosan ${pf.format(cell.position)}. hely · ${nf.format(cell.impressions)} megjelenés · ${nf.format(cell.clicks)} kattintás${page}`;
+  // Megjelenés és kattintás nem látszik (Lehel, 2026-12-05): csak a helyezés; a kevés adatból számolt hely jelölve.
+  const low = cell.low ? " (kevés keresés, bizonytalan)" : "";
+  return `${name}: átlagosan ${pf.format(cell.position)}. hely${low}${page}`;
 };
 
 // Egy kulcsszó havi helyezése vonalon. Az 1. hely van felül; a hónap, amikor nem jelent meg, megszakítja a vonalat.
@@ -115,7 +116,7 @@ function PositionChart({ row, columns }) {
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
         <li><span className="text-green-600 dark:text-green-400">zöld sáv</span>: 1–3. hely</li>
         <li>szaggatott vonal: az első oldal vége (10. hely)</li>
-        <li>üres karika: {LOW_IMPRESSIONS}-nél kevesebb megjelenés, a szám bizonytalan</li>
+        <li>üres karika: kevés keresés, a hely bizonytalan</li>
         <li>megszakad a vonal: abban a hónapban nem jelent meg</li>
       </ul>
     </div>
@@ -188,7 +189,7 @@ export function MonthlyPositions({ view }) {
       <PositionChart key={row.query} row={row} columns={view.columns} />
       <details>
         <summary className="cursor-pointer text-sm font-medium">Az összes kulcsszó táblázatban</summary>
-        <p className="mt-1 text-xs text-zinc-500">Kattints egy kifejezésre: az kerül a grafikonra. A számra mutatva a megjelenés és a kattintás is látszik.</p>
+        <p className="mt-1 text-xs text-zinc-500">Kattints egy kifejezésre: az kerül a grafikonra. A számra mutatva a hónap és az oldal is látszik.</p>
         <div className="mt-2">
           <Table view={view} selected={selected} onSelect={setSelected} />
         </div>

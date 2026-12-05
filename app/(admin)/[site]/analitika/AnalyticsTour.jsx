@@ -43,7 +43,7 @@ const STEPS = [
   {
     tour: "monthly-positions",
     title: "Helyezés havonta",
-    text: "Kulcsszavanként látod, hányadik helyen jelent meg átlagosan a weboldalad a sima (nem térképes) találatok között az egyes hónapokban. A grafikonra mutatva a megjelenés, a kattintás és az oldal is látszik.",
+    text: "Kulcsszavanként látod, hányadik helyen jelent meg átlagosan a weboldalad a sima (nem térképes) találatok között az egyes hónapokban. A grafikonra mutatva az oldal is látszik.",
   },
   {
     tour: "visitors",
