@@ -404,7 +404,7 @@ async function Overview({ site, reportMonth, gsc, serp, traffic, variant }) {
     )}
     {/* Havi átlagos helyezés kulcsszavanként (Lehel, 2026-11-30): az ügyfél is látja, riport nélkül is. */}
     {KEYWORD_SECTION_SITES.includes(site.slug) && (
-      <Section tour="monthly-positions" title="Helyezés havonta" subtitle="Hányadik helyen jelent meg átlagosan a weboldalad a Google sima (nem térképes) találatai között, hónapról hónapra.">
+      <Section tour="monthly-positions" title="Helyezés havonta" subtitle="Hányadik helyen jelent meg átlagosan a weboldalad a Google-ben, hónapról hónapra.">
         <Suspense fallback={<div className={`${CARD} h-72 animate-pulse`} />}>
           <MonthlySection siteId={site.id} />
         </Suspense>
@@ -481,7 +481,8 @@ async function MonthlySection({ siteId }) {
     console.error("SEO havi helyezés:", error);
     return <p className={`${CARD} text-sm text-zinc-500`}>A havi helyezések most nem érhetők el. Próbáld újra később.</p>;
   }
-  return <MonthlyPositions view={monthlyPositionView(data)} />;
+  // Google: fő oldal; Összesített: fő oldal + Cégprofil (a felső kapcsoló választ, Lehel 2026-12-05).
+  return <MonthlyPositions views={{ google: monthlyPositionView(data), total: monthlyPositionView(data, { total: true }) }} />;
 }
 
 // Ugyanaz a négy lista, mint az Analitika oldalon, a tölcsér 30 napos ablakára.

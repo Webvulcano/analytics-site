@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { positionBand } from "@/lib/seo/monthly";
+import { useFunnelView } from "./FunnelView";
 
 const CARD = "rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900";
 const SELECT = "w-full max-w-md cursor-pointer rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 dark:border-zinc-700 dark:bg-zinc-900";
@@ -163,16 +164,23 @@ function Table({ view, selected, onSelect }) {
   );
 }
 
-// view: a monthlyPositionView eredménye (vagy null, ha még nincs mentett hónap).
-export function MonthlyPositions({ view }) {
-  const [selected, setSelected] = useState(0);
+// views: { google, total } — a monthlyPositionView eredménye nézetenként (vagy null, ha még nincs mentett hónap).
+// A felső Google / Összesített kapcsoló választ; a kiválasztott kulcsszó váltáskor megmarad, ha a másik nézetben is van.
+export function MonthlyPositions({ views }) {
+  const { view: source } = useFunnelView();
+  const total = source === "total";
+  const view = total ? views.total : views.google;
+  const [selectedQuery, setSelectedQuery] = useState(null);
   if (!view) {
     return <p className={`${CARD} text-sm text-zinc-500`}>A havi helyezések a következő reggeli frissítéssel töltődnek be.</p>;
   }
   if (!view.rows.length) {
     return <p className={`${CARD} text-sm text-zinc-500`}>Még nincs megjeleníthető keresés.</p>;
   }
-  const row = view.rows[Math.min(selected, view.rows.length - 1)];
+  const found = view.rows.findIndex((r) => r.query === selectedQuery);
+  const selected = found === -1 ? 0 : found;
+  const setSelected = (index) => setSelectedQuery(view.rows[index]?.query ?? null);
+  const row = view.rows[selected];
   const tracked = view.rows.map((r, i) => [r, i]).filter(([r]) => r.tracked);
   const top = view.rows.map((r, i) => [r, i]).filter(([r]) => !r.tracked);
   const option = ([r, i]) => <option key={r.query} value={i}>{r.query}</option>;
@@ -195,8 +203,9 @@ export function MonthlyPositions({ view }) {
         </div>
       </details>
       <p className="text-xs text-zinc-500">
-        Forrás: Google Search Console. A weboldal helyezése a sima (organikus) találatok között, a hónap átlaga, a keresésre
-        legtöbbször megjelenő oldalé. A térképes (Cégprofil) találat nincs benne.
+        {total
+          ? "Forrás: Google Search Console. A weboldalad (a keresésre legtöbbször megjelenő oldal) és a Cégprofilod (térképes találat) együtt, a hónap átlaga."
+          : "Forrás: Google Search Console. A weboldal helyezése a sima (organikus) találatok között, a hónap átlaga, a keresésre legtöbbször megjelenő oldalé. A térképes (Cégprofil) találat nincs benne."}
       </p>
     </div>
   );
