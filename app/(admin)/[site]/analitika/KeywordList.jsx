@@ -22,7 +22,7 @@ function Badge({ children, tone }) {
   return <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }
 
-function KeywordTable({ rows }) {
+function KeywordTable({ rows, total }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -46,7 +46,7 @@ function KeywordTable({ rows }) {
               </td>
               <td className={`py-2.5 pr-3 text-right font-medium tabular-nums ${SEO_COLORS.impressions.text}`}>{nf.format(row.impressions)}</td>
               <td className={`py-2.5 pr-3 text-right font-medium tabular-nums ${SEO_COLORS.visitors.text}`}>{nf.format(row.clicks)}</td>
-              <td className="whitespace-nowrap py-2.5 text-right tabular-nums text-zinc-500">{positionText(row.position)}</td>
+              <td className="whitespace-nowrap py-2.5 text-right tabular-nums text-zinc-500">{positionText(total ? row.positionTotal : row.position)}</td>
             </tr>
           ))}
         </tbody>
@@ -56,7 +56,7 @@ function KeywordTable({ rows }) {
 }
 
 // Egy időszak listája. A szülő key-je az időszak, így váltáskor a lenyitás és a lapozás alaphelyzetbe áll.
-function RangeList({ view }) {
+function RangeList({ view, total }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
   const pages = Math.ceil(view.rows.length / PAGE_SIZE);
@@ -68,9 +68,15 @@ function RangeList({ view }) {
 
   return (
     <div className={`${CARD} space-y-3`}>
-      {view.rows.length ? <KeywordTable rows={rows} /> : <p className="text-sm text-zinc-500">Ebben az időszakban még nincs megjeleníthető keresés.</p>}
+      {view.rows.length ? <KeywordTable rows={rows} total={total} /> : <p className="text-sm text-zinc-500">Ebben az időszakban még nincs megjeleníthető keresés.</p>}
       {/* Lehel, 2026-12-05: a helyezés a fő oldalé, mint a „Helyezés havonta”-ban. */}
-      {view.rows.length > 0 && <p className="text-xs text-zinc-500">Helyezés: a keresésre legtöbbször megjelenő oldalad átlagos helye, a térképes (Cégprofil) találat nélkül.</p>}
+      {view.rows.length > 0 && (
+        <p className="text-xs text-zinc-500">
+          {total
+            ? "Helyezés: a weboldalad és a Cégprofilod (térképes találat) együtt, átlagosan."
+            : "Helyezés: a keresésre legtöbbször megjelenő oldalad átlagos helye, a térképes (Cégprofil) találat nélkül."}
+        </p>
+      )}
       {view.rows.length > COLLAPSED && (
         !open ? (
           <button type="button" className={BUTTON} onClick={() => setOpen(true)}>
@@ -106,10 +112,11 @@ function RangeList({ view }) {
 
 // views: időszakonként a keywordView eredménye (vagy null, ha még nincs mentés). A felső kapcsoló választ.
 export function KeywordList({ views }) {
-  const { range } = useFunnelView();
+  const { range, view: source } = useFunnelView();
   const view = views[range];
   if (!view) {
     return <p className={`${CARD} text-sm text-zinc-500`}>Az első mérés a következő reggeli frissítéssel készül el.</p>;
   }
-  return <RangeList key={range} view={view} />;
+  // A Google / Összesített kapcsoló csak a helyezést váltja (Lehel, 2026-12-05); a lapozás megmarad.
+  return <RangeList key={range} view={view} total={source === "total"} />;
 }
