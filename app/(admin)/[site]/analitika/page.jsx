@@ -19,10 +19,12 @@ import { compareMilestone } from "@/lib/seo/stats";
 import { addSeoMilestone, deleteSeoMilestone, publishSeoReport } from "./actions";
 // import { SeoChecklist } from "./SeoChecklist";
 import { KEYWORD_SECTION_SITES, keywordView } from "@/lib/seo/keywords";
-import { readKeywordSnapshots } from "@/lib/seo/keyword-sync";
+import { readKeywordMonthly, readKeywordSnapshots } from "@/lib/seo/keyword-sync";
+import { monthlyPositionView } from "@/lib/seo/monthly";
 import { TREND_RANGES } from "@/lib/seo/trend";
 import { CtaPreview } from "./CtaPreview";
 import { KeywordList } from "./KeywordList";
+import { MonthlyPositions } from "./MonthlyPositions";
 import { FunnelViewBar, FunnelViewProvider, RangePanes } from "./FunnelView";
 import { SearchTrendChart } from "./SearchTrendChart";
 import { SeoFunnel } from "./SeoFunnel";
@@ -400,6 +402,14 @@ async function Overview({ site, reportMonth, gsc, serp, traffic, variant }) {
         </Suspense>
       </Section>
     )}
+    {/* Havi átlagos helyezés kulcsszavanként (Lehel, 2026-11-30): az ügyfél is látja, riport nélkül is. */}
+    {KEYWORD_SECTION_SITES.includes(site.slug) && (
+      <Section tour="monthly-positions" title="Helyezés havonta" subtitle="Hányadik helyen jelent meg átlagosan a weboldalad a Google sima (nem térképes) találatai között, hónapról hónapra.">
+        <Suspense fallback={<div className={`${CARD} h-72 animate-pulse`} />}>
+          <MonthlySection siteId={site.id} />
+        </Suspense>
+      </Section>
+    )}
     {project && live.window && (
       <Section tour="visitors" title="Látogatók">
         <RangePanes
@@ -460,6 +470,18 @@ async function KeywordSection({ siteId }) {
   }
   const views = Object.fromEntries(Object.keys(TREND_RANGES).map((key) => [key, keywordView(data?.[key])]));
   return <KeywordList views={views} />;
+}
+
+// A reggeli cron havi mentéséből (seo_keyword_monthly), oldalbetöltéskor nincs Google-kérés.
+async function MonthlySection({ siteId }) {
+  let data;
+  try {
+    data = await readKeywordMonthly(siteId);
+  } catch (error) {
+    console.error("SEO havi helyezés:", error);
+    return <p className={`${CARD} text-sm text-zinc-500`}>A havi helyezések most nem érhetők el. Próbáld újra később.</p>;
+  }
+  return <MonthlyPositions view={monthlyPositionView(data)} />;
 }
 
 // Ugyanaz a négy lista, mint az Analitika oldalon, a tölcsér 30 napos ablakára.

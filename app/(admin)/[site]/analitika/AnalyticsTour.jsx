@@ -41,6 +41,11 @@ const STEPS = [
     text: "Ezekre a keresésekre jelent meg a weboldalad a Google-ben.",
   },
   {
+    tour: "monthly-positions",
+    title: "Helyezés havonta",
+    text: "Kulcsszavanként látod, hányadik helyen jelent meg átlagosan a weboldalad a sima (nem térképes) találatok között az egyes hónapokban. A grafikonra mutatva a megjelenés, a kattintás és az oldal is látszik.",
+  },
+  {
     tour: "visitors",
     title: "Látogatók",
     text: "Honnan jönnek a látogatók, melyik oldalakat nézik, milyen eszközről és országból.",
